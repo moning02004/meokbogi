@@ -3,6 +3,7 @@ import os
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *
+from .database import database_from_env
 
 
 def require_env(name):
@@ -19,19 +20,8 @@ SECRET_KEY = require_env("DJANGO_SECRET_KEY")
 
 ALLOWED_HOSTS = [host for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host]
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": require_env("DB_NAME"),
-        "USER": require_env("DB_USER"),
-        "PASSWORD": require_env("DB_PASSWORD"),
-        "HOST": os.environ.get("DB_HOST"),
-        "PORT": os.environ.get("DB_PORT"),
-        # 요청마다 새로 접속하지 않고 미리 열어 둔 접속을 돌려 쓴다 (psycopg 3 필요).
-        # ASGI에서는 CONN_MAX_AGE(지속 접속)를 쓰지 말라는 것이 Django 안내라서 풀을 쓴다. 워커마다 풀이 하나씩 생긴다.
-        "OPTIONS": {"pool": {"min_size": 2, "max_size": 4}},
-    }
-}
+# DATABASE_URL=local 이면 같이 띄운 postgres, postgres://… 이면 그 DB (settings/database.py)
+DATABASES = {"default": database_from_env(require_env)}
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

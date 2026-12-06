@@ -63,6 +63,9 @@ urlpatterns = [
          }), name="review-create"),
     path("restaurants/<int:restaurant_pk>/reviews/<int:review_pk>",
          restaurant_views.RestaurantReviewDeleteAPIView.as_view(), name="review-delete"),
+    path("review-photos", restaurant_views.ReviewPhotoUploadAPIView.as_view(), name="review-photos"),
+    path("review-photos/<int:photo_pk>", restaurant_views.ReviewPhotoDeleteAPIView.as_view(),
+         name="review-photo-delete"),
 
     # 먹골목 (골목 = 골라서 남에게 건네는 목록)
     path("guides", guide_views.GuideListAPIView.as_view(), name="guides"),

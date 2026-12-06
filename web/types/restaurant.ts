@@ -23,6 +23,15 @@ export interface BranchType {
     review_count: number;
 }
 
+// 리뷰 사진. 주소는 "/media/…" (lib/photo.ts의 mediaUrl로 API 주소를 붙인다)
+export interface ReviewPhotoType {
+    id: number;
+    image: string;       // 긴 변 1600px
+    thumbnail: string;   // 긴 변 480px. 목록·미리보기용
+    width: number;
+    height: number;
+}
+
 export interface RestaurantReviewType {
     id: number;
     ordered_at: string;
@@ -31,6 +40,7 @@ export interface RestaurantReviewType {
     content: string;
     point: number;
     menu?: string;
+    photos?: ReviewPhotoType[];
 }
 
 export interface RestaurantType {

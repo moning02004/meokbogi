@@ -1,7 +1,9 @@
+from django.db.models import Q
 from rest_framework import serializers
 
 from apps.restaurant.menus import get_or_create_menu, normalize_menu, tidy_menu
-from apps.restaurant.models import Branch, Restaurant, RestaurantReview
+from apps.restaurant.models import Branch, Restaurant, RestaurantReview, ReviewPhoto
+from apps.restaurant.photos import MAX_PHOTOS_PER_REVIEW
 from apps.zone.models import Category
 
 
@@ -26,25 +28,80 @@ def ensure_branch_of(restaurant, branch):
         raise serializers.ValidationError({"branch": "이 음식점의 지점이 아니에요."})
 
 
+class ReviewPhotoSerializer(serializers.ModelSerializer):
+    # 주소는 "/media/…" 처럼 API 기준 경로로 준다. 웹은 API 주소를 앞에 붙인다.
+    # (프록시 뒤에서 절대 주소를 잘못 만드는 일이 없고, 나중에 외부 저장소를 쓰면 그쪽 절대 주소가 그대로 나간다)
+    image = serializers.SerializerMethodField()
+    thumbnail = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ReviewPhoto
+        fields = ["id", "image", "thumbnail", "width", "height"]
+
+    def get_image(self, obj):
+        return obj.image.url
+
+    def get_thumbnail(self, obj):
+        return obj.thumbnail.url
+
+
+def ordered_unique(values):
+    return list(dict.fromkeys(values))
+
+
 class RestaurantReviewSerializer(serializers.ModelSerializer):
     # API에서는 메뉴를 글자로 주고받는다. 저장할 때 그 음식점의 Menu로 바꾼다.
     menu = serializers.CharField(source="menu_name", max_length=255, allow_blank=True, required=False, default="")
     # 지점은 id로 받는다. 비우면 지점 구분 없음.
     branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), allow_null=True, required=False)
     branch_name = serializers.CharField(read_only=True)
+    photos = ReviewPhotoSerializer(many=True, read_only=True)
+    # 먼저 올려 둔 사진(POST /review-photos)의 id를 보여줄 순서대로. 고칠 때 주면 그 목록이 전부가 되고
+    # 빠진 사진은 지워진다. 고칠 때 안 주면 사진은 그대로다.
+    photo_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False,
+                                      max_length=MAX_PHOTOS_PER_REVIEW)
 
     class Meta:
         model = RestaurantReview
-        fields = ["id", "ordered_at", "menu", "branch", "branch_name", "content", "point"]
+        fields = ["id", "ordered_at", "menu", "branch", "branch_name", "content", "point", "photos", "photo_ids"]
         read_only_fields = ["id"]
+
+    def validate_photo_ids(self, ids):
+        ids = ordered_unique(ids)
+        request = self.context.get("request")
+        user_id = request.user.id if request is not None else None
+        # 내가 올렸고, 아직 어느 리뷰에도 안 붙었거나 이 리뷰에 붙은 사진만
+        attachable = Q(review__isnull=True)
+        if self.instance is not None:
+            attachable |= Q(review=self.instance)
+        photos = {photo.id: photo for photo in ReviewPhoto.objects.filter(attachable, user_id=user_id, id__in=ids)}
+        if len(photos) != len(ids):
+            raise serializers.ValidationError("사진을 찾지 못했어요. 사진을 다시 골라주세요.")
+        return [photos[photo_id] for photo_id in ids]
+
+    def attach_photos(self, review, photos):
+        for position, photo in enumerate(photos):
+            photo.review = review
+            photo.position = position
+        ReviewPhoto.objects.bulk_update(photos, ["review", "position"])
+        # 목록에서 뺀 사진은 지운다 (post_delete 신호가 파일도 지운다)
+        for removed in review.photos.exclude(id__in=[photo.id for photo in photos]):
+            removed.delete()
+        # 응답에 새 사진 목록이 나가게 prefetch 해 둔 것을 버린다
+        getattr(review, "_prefetched_objects_cache", {}).pop("photos", None)
 
     def create(self, validated_data):
         ensure_branch_of(validated_data["restaurant"], validated_data.get("branch"))
+        photos = validated_data.pop("photo_ids", None)
         name = validated_data.pop("menu_name", "")
         validated_data["menu"] = get_or_create_menu(validated_data["restaurant"], name)
-        return super().create(validated_data)
+        review = super().create(validated_data)
+        if photos:
+            self.attach_photos(review, photos)
+        return review
 
     def update(self, instance, validated_data):
+        photos = validated_data.pop("photo_ids", None)
         if "branch" in validated_data:
             ensure_branch_of(instance.restaurant, validated_data["branch"])
         if "menu_name" in validated_data:
@@ -58,7 +115,10 @@ class RestaurantReviewSerializer(serializers.ModelSerializer):
                 validated_data["menu"] = current
             else:
                 validated_data["menu"] = get_or_create_menu(instance.restaurant, name)
-        return super().update(instance, validated_data)
+        review = super().update(instance, validated_data)
+        if photos is not None:
+            self.attach_photos(review, photos)
+        return review
 
 
 class CategoryIdsMixin(serializers.Serializer):

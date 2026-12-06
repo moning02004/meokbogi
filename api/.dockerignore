@@ -5,3 +5,5 @@ db.sqlite3
 .git/
 .idea/
 apps/guide/fonts/
+media/
+e2e-media/

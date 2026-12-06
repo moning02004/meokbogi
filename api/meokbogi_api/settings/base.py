@@ -124,6 +124,11 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# 리뷰 사진. 컨테이너에서는 볼륨(쿠버네티스는 PVC)을 이 경로에 붙인다.
+# 파일 이름이 추측할 수 없는 무작위 값이라 /media/ 는 로그인 없이 열린다 (meokbogi_api/urls.py).
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT") or BASE_DIR / "media")
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.1/ref/settings/#default-auto-field
 
@@ -179,6 +184,8 @@ REST_FRAMEWORK = {
         "anon": "60/min",
         "user": "120/min",
         "login": "10/min",
+        # 리뷰 사진 올리기. 한 번에 여러 장을 고르므로 기본 한도와 따로 센다
+        "photo": "60/min",
     },
 
     # 날짜/시간 포맷
@@ -203,6 +210,8 @@ SIMPLE_JWT = {
 # ------------------------------------------------------------------------------
 CORS_ALLOWED_ORIGINS = [origin for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if origin]
 CORS_ALLOW_CREDENTIALS = True
+# 관리자 화면 로그인(CSRF)이 믿을 https 주소. TLS를 앞단 프록시가 끝내고 Django에는 http로 들어올 때 쓴다.
+CSRF_TRUSTED_ORIGINS = [origin for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origin]
 # 내보내기 파일 이름을 브라우저 스크립트가 읽을 수 있게 한다 (다른 출처 응답은 기본으로 숨겨진다)
 CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 

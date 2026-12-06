@@ -21,6 +21,7 @@ import {RestaurantEditSheet} from "@/components/restaurant/restaurant_edit_sheet
 import {AddToGuideSheet} from "@/components/guide/add_to_guide_sheet";
 import {SENTIMENTS, SentimentKey} from "@/components/review/sentiment";
 import type {ReviewDraft} from "@/components/review/review_sheet";
+import {ReviewPhotoStrip} from "@/components/review/review_photos";
 import dynamic from "next/dynamic";
 
 // 리뷰 시트는 달력(react-datepicker·date-fns, 200KB 가까이) 때문에 무겁다.
@@ -487,7 +488,11 @@ export default function Page() {
                                                         {review.menu?.trim() || "메뉴 미기재"}
                                                     </div>
                                                 </div>
-                                                <ReviewContent content={review.content || "내용 없음"}/>
+                                                {/* 사진만 남긴 리뷰는 "내용 없음"을 띄우지 않는다 */}
+                                                {(review.content || !review.photos?.length) && (
+                                                    <ReviewContent content={review.content || "내용 없음"}/>
+                                                )}
+                                                {review.photos && <ReviewPhotoStrip photos={review.photos}/>}
                                             </div>
                                             <div
                                                 className="my-auto text-[12.5px] text-ink3 font-semibold ml-auto shrink-0 text-right">
@@ -545,6 +550,7 @@ export default function Page() {
                         title={sheet.review ? "리뷰 수정" : sheet.initial.menu ? `${sheet.initial.menu} 또 먹었어요` : "먹은 메뉴 기록"}
                         submitLabel={sheet.review ? "수정하기" : "기록하기"}
                         initial={sheet.initial}
+                        initialPhotos={sheet.review?.photos ?? []}
                         menus={restaurant.menus}
                         branches={restaurant.branches}
                         onCreateBranch={createBranch}

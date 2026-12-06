@@ -1,0 +1,63 @@
+# 이미지 태그 ${WEB_TAG} 는 deploy.sh(또는 Wharfline)가 채운다.
+# 웹 (Next.js). API 주소는 이미지를 빌드할 때 들어간다(NEXT_PUBLIC_API_HOST).
+# 릴리즈 워크플로의 저장소 secret NEXT_PUBLIC_API_HOST 를 https://api.meokbogi.example.com 으로 맞춰 빌드한 이미지를 쓴다.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meokbogi-web
+  namespace: meokbogi
+  labels:
+    app.kubernetes.io/name: meokbogi-web
+    app.kubernetes.io/part-of: meokbogi
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: meokbogi-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: meokbogi-web
+        app.kubernetes.io/part-of: meokbogi
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/moning02004/meokbogi-web:${WEB_TAG}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: PORT
+              value: "3000"
+            # 쿠버네티스는 HOSTNAME 에 파드 이름을 넣는데, Next 서버는 이 값으로 바인딩한다. 모든 주소에서 받게 한다.
+            - name: HOSTNAME
+              value: 0.0.0.0
+            # 먹골목 공개 화면의 링크 미리보기를 서버에서 그릴 때 API를 클러스터 안에서 바로 부른다
+            - name: API_INTERNAL_HOST
+              value: http://meokbogi-api
+          readinessProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /login, port: http}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meokbogi-web
+  namespace: meokbogi
+  labels:
+    app.kubernetes.io/name: meokbogi-web
+    app.kubernetes.io/part-of: meokbogi
+spec:
+  selector:
+    app.kubernetes.io/name: meokbogi-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
