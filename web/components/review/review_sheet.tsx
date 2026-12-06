@@ -10,6 +10,8 @@ import {SentimentKey, SentimentPicker} from "@/components/review/sentiment"
 import {useKeyboardInset, useVisibleHeight} from "@/hooks/useVisualViewport"
 import {daysSince, formatDate, parseLocalDate, today} from "@/lib/date"
 import {normalizeMenu} from "@/lib/menu"
+import {PhotoPicker, usePhotoUploads} from "@/components/review/photo_picker"
+import {ReviewPhotoType} from "@/types/restaurant"
 
 export interface ReviewDraft {
     ordered_at: string
@@ -18,6 +20,8 @@ export interface ReviewDraft {
     menu: string
     point: SentimentKey
     content: string
+    // 저장할 때 붙일 사진 id (보여줄 순서대로). 시트를 열 때는 비워 두고 initialPhotos로 준다.
+    photo_ids?: number[]
 }
 
 interface ReviewSheetProps {
@@ -27,6 +31,8 @@ interface ReviewSheetProps {
     submitLabel: string
     // 열 때마다 이 값으로 폼을 채운다. 부모는 열 때 key를 바꿔서 폼을 새로 만든다.
     initial: ReviewDraft
+    // 고치는 리뷰에 이미 붙은 사진
+    initialPhotos?: ReviewPhotoType[]
     // 이 음식점에서 전에 기록한 메뉴들 (고르기 · 표기 합치기 안내)
     menus: { menu: string; review_count: number }[]
     // 이 음식점의 지점들과, 그 자리에서 새 지점을 만드는 함수
@@ -68,7 +74,8 @@ DateButton.displayName = "DateButton"
 
 // 리뷰 쓰기·고치기 바텀시트.
 // 키보드가 올라오면 시트 전체를 키보드 위로 올려서 저장 버튼이 항상 키보드 바로 위에 있게 한다.
-export function ReviewSheet({open, onOpenChange, title, submitLabel, initial, menus, branches, onCreateBranch, onSubmit}: ReviewSheetProps) {
+export function ReviewSheet({open, onOpenChange, title, submitLabel, initial, initialPhotos = [], menus, branches, onCreateBranch, onSubmit}: ReviewSheetProps) {
+    const uploads = usePhotoUploads(initialPhotos)
     const [orderedAt, setOrderedAt] = useState(initial.ordered_at)
     const [branch, setBranch] = useState<number | null>(initial.branch)
     const [isAddingBranch, setIsAddingBranch] = useState(false)
@@ -132,7 +139,18 @@ export function ReviewSheet({open, onOpenChange, title, submitLabel, initial, me
             return
         }
         setIsSaving(true)
-        onSubmit({ordered_at: orderedAt || today(), branch, menu: keyword, point, content: content.trim()})
+        // 사진은 고를 때부터 올리고 있다. 아직 올리는 중이면 끝나기를 기다렸다가 함께 저장한다.
+        uploads.settle()
+            .then((photoIds) => {
+                if (photoIds === null) {
+                    setError("올리지 못한 사진이 있어요. 다시 시도하거나 빼주세요.")
+                    return
+                }
+                return onSubmit({
+                    ordered_at: orderedAt || today(), branch, menu: keyword, point, content: content.trim(),
+                    photo_ids: photoIds,
+                })
+            })
             .finally(() => setIsSaving(false))
     }
 
@@ -348,6 +366,8 @@ export function ReviewSheet({open, onOpenChange, title, submitLabel, initial, me
                                 className="w-full text-[14px] text-ink rounded-[14px] px-3.5 py-2.5 bg-fill outline-none focus:ring-2 focus:ring-strong transition-shadow placeholder:text-ink4 resize-none"
                             />
                         </div>
+
+                        <PhotoPicker uploads={uploads}/>
                     </div>
 
                     {/* 저장 버튼: 시트 맨 아래 = 키보드 바로 위 */}
@@ -364,7 +384,7 @@ export function ReviewSheet({open, onOpenChange, title, submitLabel, initial, me
                             onMouseDown={(e) => e.preventDefault()}
                             className="w-full h-14 rounded-[18px] bg-accent text-on-accent font-bold text-[16px] cursor-pointer sm:hover:bg-accent-hover transition-colors disabled:opacity-50"
                         >
-                            {isSaving ? "저장 중…" : submitLabel}
+                            {isSaving ? (uploads.isBusy ? "사진 올리는 중…" : "저장 중…") : submitLabel}
                         </button>
                     </div>
                 </Drawer.Content>

@@ -423,6 +423,9 @@ services:
     env_file: .env
     ports:
       - "${API_PORT}:3004"
+    volumes:
+      # 리뷰 사진. 컨테이너를 다시 만들어도 남게 볼륨에 둔다
+      - media_data:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -445,6 +448,7 @@ services:
 
 volumes:
   postgres_data:
+  media_data:
 EOF
 
     # 모든 서비스가 자동으로 붙는 default 네트워크의 실제 이름을 지정한다.

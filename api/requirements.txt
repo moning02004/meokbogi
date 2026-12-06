@@ -13,6 +13,8 @@ psycopg[binary,pool]>=3.2,<4
 whitenoise>=6.6.0
 # 먹골목 팜플렛 PDF. pango 시스템 라이브러리가 필요하다 (Dockerfile 참고)
 weasyprint>=66,<71
+# 리뷰 사진 줄이기·EXIF 지우기·webp 저장 (WeasyPrint도 쓰지만 직접 쓰므로 따로 적는다)
+pillow>=11,<14
 # 팜플렛 표지의 공개 주소 QR (순수 파이썬)
 segno>=1.6,<2
 # 웹 푸시 (VAPID 서명 + 페이로드 암호화)

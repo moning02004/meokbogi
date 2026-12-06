@@ -9,3 +9,6 @@ docker-compose.local.yaml
 .env
 .env.*
 !.env.example
+# 쿠버네티스 비밀값 (k8s/meokbogi.env.example, k8s/02-secret.example.yaml 을 복사해 쓴다)
+k8s/meokbogi.env
+k8s/02-secret.yaml

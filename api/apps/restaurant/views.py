@@ -9,11 +9,13 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.restaurant.archive import ARCHIVE_FORMAT, ArchiveSerializer, build_archive, build_csv, import_archive
 from apps.restaurant.menus import normalize_menu, tidy_menu
-from apps.restaurant.models import Branch, Restaurant, RestaurantReview
+from apps.restaurant.models import Branch, Restaurant, RestaurantReview, ReviewPhoto
+from apps.restaurant.photos import MAX_PENDING_PER_USER, PhotoError, delete_stale_uploads, pending_count, save_photo
 from apps.restaurant.picking import pick_restaurant
 from apps.restaurant.serializers import (
     BranchSerializer,
@@ -21,6 +23,7 @@ from apps.restaurant.serializers import (
     RestaurantListSerializer,
     RestaurantReviewSerializer,
     RestaurantWithZoneSerializer,
+    ReviewPhotoSerializer,
 )
 from apps.zone.models import Category, Zone
 
@@ -159,8 +162,41 @@ class RestaurantInfoViewSet(viewsets.ModelViewSet):
 
 
 def my_reviews(request, restaurant_id):
-    return RestaurantReview.objects.select_related("menu", "branch").filter(
+    return RestaurantReview.objects.select_related("menu", "branch").prefetch_related("photos").filter(
         restaurant__zone__user_id=request.user.id, restaurant_id=restaurant_id)
+
+
+class ReviewPhotoUploadAPIView(APIView):
+    """리뷰 사진 하나를 먼저 올린다 (multipart file). 리뷰를 저장할 때 photo_ids로 붙인다.
+
+    고르자마자 뒤에서 올려 두면 "기록하기"를 누를 때 기다리지 않는다.
+    """
+    parser_classes = [MultiPartParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "photo"
+
+    def post(self, request, *args, **kwargs):
+        # 올려만 두고 버린 사진은 다음에 올릴 때 치운다 (따로 돌리는 작업 없이)
+        delete_stale_uploads(request.user)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationError({"file": "올릴 사진을 골라주세요."})
+        if pending_count(request.user) >= MAX_PENDING_PER_USER:
+            raise ValidationError({"file": "저장하지 않은 사진이 너무 많아요. 리뷰를 먼저 저장해주세요."})
+        try:
+            photo = save_photo(request.user, upload)
+        except PhotoError as error:
+            raise ValidationError({"file": str(error)}) from None
+        return Response(ReviewPhotoSerializer(photo).data, status=201)
+
+
+class ReviewPhotoDeleteAPIView(APIView):
+    """올려 두고 아직 리뷰에 붙이지 않은 사진을 지운다. 붙인 사진은 리뷰를 고칠 때 photo_ids에서 빼면 지워진다."""
+
+    def delete(self, request, *args, **kwargs):
+        photo = get_object_or_404(ReviewPhoto, pk=kwargs["photo_pk"], user_id=request.user.id, review__isnull=True)
+        photo.delete()
+        return Response(status=204)
 
 
 class RestaurantReviewViewSet(viewsets.ModelViewSet):

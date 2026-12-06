@@ -44,6 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/moning02004/meokbogi/main/install.s
 | 홈 대시보드 | 등록 음식점 수, 총 리뷰 수, **이번 달 방문 횟수**, 최근 먹은 곳 / 믿고 먹는 곳 / 오랜만에 가볼 곳 |
 | 통계 | 홈 카드에 최근 6개월 주문 막대, 눌러서 들어가는 통계 화면에 **월별 주문(최근 12개월)**, 고른 달의 **달력(기록한 날)과 날짜별 목록**, **많이 먹은 카테고리 순위** |
 | 음식점 기록 | 등록·수정·삭제, 지점(같은 브랜드의 역삼점·본점), 방문일·메뉴·한줄평·만족도를 바텀시트로 기록, "또 먹었어요" |
+| 리뷰 사진 | 리뷰마다 사진 6장까지. 고르는 즉시 기기에서 줄여(긴 변 1600px, 워커에서) 뒤에서 올려 두므로 저장할 때 기다리지 않음. 서버가 다시 그려 위치(GPS) 같은 EXIF를 지우고 webp 본 사진·작은 사진으로 저장. 목록은 작은 사진만, 누르면 넘겨 보는 크게 보기 |
 | 메뉴별 요약 | 같은 가게라도 `간장치킨 최고(3회) / 후라이드 무난(2회)`처럼 메뉴별 집계, 지점별로 거르기 |
 | 뽑기 | 카드 셔플로 카테고리를 뽑고, 오래 안 간 곳·만족한 곳일수록 잘 나오게 음식점까지 뽑기 |
 | 먹골목 | 먹어본 집을 골라 한마디·권하는 메뉴를 붙인 목록("골목")을 만들고, 로그인 없이 열리는 **링크로 공유**하거나 **A4 팜플렛 PDF**로 받기(모양 네 가지: 차림표·세로 책자·한 장 목록·영수증, 공개 중이면 표지에 QR). 주문 횟수가 "N번 먹음"으로 찍히고, 골목마다 **추천 등급(숟가락 1~3개)**을 줄 수 있음. 리뷰 글·만족도·장소 이름은 나가지 않음 |
@@ -173,6 +174,70 @@ docker compose exec api python manage.py merge_branches --apply    # 실제로 �
 | 주소 | 화면에서는 빠지지만 DB와 백업 파일에는 그대로 남는다 |
 
 문제가 생기면 `migrate restaurant 0009`로 되돌릴 수 있다. 단, 2.0에서 카테고리를 여러 개 붙인 음식점은 처음 붙인 하나만 남는다.
+
+### 4-5. 쿠버네티스
+
+[`k8s/`](k8s)에 네임스페이스부터 Ingress까지 들어 있다. 웹은 `meokbogi.example.com`, API는 `api.meokbogi.example.com`처럼 **호스트를 나눠** 연다 (API 경로가 웹 화면 경로와 겹친다).
+
+| 파일 | 내용 |
+| --- | --- |
+| `00-namespace.yaml` | 네임스페이스 `meokbogi` |
+| `01-config.yaml` | ConfigMap: 호스트·CORS·쿠키 등 비밀이 아닌 설정 |
+| `02-secret.example.yaml` | Secret 모양 (시크릿 키·푸시 토큰·`DATABASE_URL`). 보통은 `deploy.sh`가 `meokbogi.env`로 만든다 |
+| `10-postgres.yaml` | PostgreSQL StatefulSet + Service. **`DATABASE_URL=local`일 때만** |
+| `20-api.yaml` | 사진 PVC + API Deployment(뜨기 전에 `migrate`) + Service |
+| `30-web.yaml` | 웹 Deployment + Service |
+| `40-ingress.yaml` | traefik Ingress (http). HTTPS는 앞단 Nginx Proxy Manager가 맡는다 |
+
+```bash
+cd k8s
+cp meokbogi.env.example meokbogi.env      # 비밀값과 DATABASE_URL 채우기
+# 01-config.yaml, 40-ingress.yaml 의 meokbogi.example.com 을 내 도메인으로
+./deploy.sh                               # MEOKBOGI_TAG=2.6.0 ./deploy.sh 로 태그 고정
+kubectl -n meokbogi exec -it deploy/meokbogi-api -- python manage.py createsuperuser
+```
+
+| `DATABASE_URL` | 동작 |
+| --- | --- |
+| `local` | `10-postgres.yaml`로 클러스터 안에 PostgreSQL을 띄우고 `DB_NAME`/`DB_USER`/`DB_PASSWORD`로 만들고 접속 |
+| `postgres://user:password@host:5432/db` | 그 DB에 붙음. PostgreSQL은 띄우지 않음. 비밀번호의 `@ : /`는 `%40 %3A %2F`, `?sslmode=require` 같은 옵션도 그대로 전달 |
+
+- **웹 이미지의 API 주소** — 웹 번들에 빌드 시점으로 들어간다. 릴리즈 워크플로의 저장소 secret `NEXT_PUBLIC_API_HOST`를 `https://api.<내 도메인>`으로 맞춰 빌드한 이미지를 쓴다.
+- **사진 볼륨** — API는 사진을 ReadWriteOnce PVC에 두므로 한 대(`replicas: 1`, `Recreate`)로 돈다. 늘리려면 PVC를 ReadWriteMany로 바꾼다.
+- **yaml은 템플릿** — 이미지 태그(`${API_TAG}` `${WEB_TAG}`)를 `deploy.sh`가 채우므로 `kubectl apply -f k8s/`로 바로 올리지 않는다. `deploy.sh`는 이 둘만 바꾼다 (yaml 안의 셸 스크립트 `$i` 등은 그대로).
+- **env 파일** — 값을 그대로 쓴 형식과, 특수문자 값을 따옴표로 감싼 docker compose 형식(Wharfline의 .env)을 모두 읽는다.
+
+#### k3s + Nginx Proxy Manager
+
+```
+브라우저 ─https→ NPM ─http→ traefik(k3s 노드:80) → 웹 / API
+```
+
+| 항목 | 설정 |
+| --- | --- |
+| NPM | 프록시 호스트 두 개(웹 도메인, API 도메인)를 만들고 둘 다 k3s 노드 IP의 `80`으로 보낸다. 인증서는 NPM에서 받는다. 사진 올리기가 `413`이면 API 프록시 호스트의 Advanced에 `client_max_body_size 16m;` |
+| Ingress | `ingressClassName: traefik`, http만. traefik은 요청 크기 제한이 기본으로 없다 |
+| 관리자 화면 | traefik이 NPM의 `X-Forwarded-Proto`를 믿지 않아 Django에는 http로 보인다. `/admin` 로그인이 CSRF로 막히지 않게 `01-config.yaml`의 `CSRF_TRUSTED_ORIGINS`에 API의 https 주소를 넣는다 |
+| 볼륨 | 기본 StorageClass `local-path`. 데이터는 그 노드의 `/var/lib/rancher/k3s/storage`에 있으므로 노드 디스크를 백업한다 |
+| kubectl | k3s에 들어 있다. root가 아닌 계정은 `/etc/rancher/k3s/k3s.yaml`을 `~/.kube/config`로 복사해(소유자를 그 계정으로, 0600) 쓴다 |
+
+#### Wharfline으로 배포
+
+Wharfline의 스크립트 작업으로 `deploy.sh`를 돌린다. 에이전트가 있는 서버(k3s 노드 등)에서 kubectl이 클러스터에 닿으면 된다.
+
+1. **서버 준비** — 실행 계정에 kubeconfig를 둔다 (k3s면 위 표처럼 복사).
+2. **새 배포 작업 → 방식: 파일 + 스크립트** — `k8s/` 폴더를 zip으로 올린다 (또는 저장소 자동 채우기). 서비스 경로는 허용 경로 아래(예: `/srv/meokbogi`).
+3. **이미지** — `image: …meokbogi-api:${API_TAG}` / `…meokbogi-web:${WEB_TAG}` 줄을 Wharfline이 알아보고 `API`, `WEB` 이미지로 추적한다. 실행 때 `tag@sha256:…`로 고정해 넘긴다.
+4. **.env** — `meokbogi.env.example`의 값(`DJANGO_SECRET_KEY`, `PUSH_API_TOKEN`, `DATABASE_URL`, `DB_*`)을 그대로 넣는다. `DATABASE_URL=local`이면 postgres도 같이 올라간다.
+5. **스크립트 단계** — 하나면 된다.
+
+   ```bash
+   cd "$SERVICE_PATH"
+   bash k8s/deploy.sh "$ENV_FILE"
+   ```
+
+   `deploy.sh`가 Secret·ConfigMap·(postgres)·API·웹·Ingress를 적용하고 롤아웃이 끝날 때까지 기다린다. 실패하면 단계가 실패로 끝난다.
+6. **실행** — 실행할 때 태그를 직접 입력한다 (먹보기 태그는 `2.6.2`처럼 `v`가 없어 Wharfline 기본 자동 배포 규칙에 걸리지 않는다).
 
 ---
 
@@ -348,7 +413,12 @@ npm run dev
 | | `menu` | body | string(255) | — | 메뉴명. 공백·대소문자만 다른 기존 메뉴가 있으면 그 표기로 합쳐짐 |
 | | `branch` | body | int \| null | — | 이 음식점의 지점 |
 | | `content` | body | string(255) | — | 한줄평 |
+| | `photo_ids` | body | int[] (6개까지) | — | 먼저 올려 둔 사진 id, 보여줄 순서대로. 수정 때 주면 이 목록이 전부가 되고 빠진 사진은 지워짐. 안 주면 그대로 |
 | `PATCH .../reviews/{review_pk}` | 위와 같음 | body | | — | 부분 수정 |
+| `POST /review-photos` | `file` | multipart | image (15MB까지) | ✅ | 사진 먼저 올리기 → `{id, image, thumbnail, width, height}`. 주소는 `/media/…` (API 기준). 리뷰에 붙이지 않은 사진은 하루 뒤 지워짐 |
+| `DELETE /review-photos/{photo_pk}` | | | | | 아직 리뷰에 붙이지 않은 사진 지우기 (`204`) |
+
+리뷰 응답에는 `photos` 배열(위 모양)이 붙는다. `/media/…`는 로그인 없이 열리고(파일 이름이 추측할 수 없는 무작위 값), 1년 캐시된다.
 
 ---
 
@@ -364,8 +434,11 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 | `DJANGO_SECRET_KEY` | — | 운영 ✅ | 운영 시크릿 키 |
 | `DJANGO_ALLOWED_HOSTS` | — | 운영 ✅ | 콤마 구분 **호스트명** 목록 (스킴 없음) |
 | `CORS_ALLOWED_ORIGINS` | (빈 값) | 사실상 ✅ | 콤마 구분 프론트 **오리진** (스킴 포함) |
-| `DB_NAME` / `DB_USER` / `DB_PASSWORD` | — | Postgres ✅ | DB 접속 정보 |
+| `CSRF_TRUSTED_ORIGINS` | (빈 값) | — | 관리자 화면 로그인이 믿을 https 주소. TLS를 앞단 프록시가 끝내고 http로 들어올 때 (예: `https://api.meokbogi.example.com`) |
+| `DATABASE_URL` | — | — | `postgres://user:password@host:5432/db`면 그 DB에 붙고 아래 `DB_*`는 안 씀. `local`이면 같이 띄운 PostgreSQL(`DB_HOST` 없으면 `postgres`) |
+| `DB_NAME` / `DB_USER` / `DB_PASSWORD` | — | Postgres ✅ | DB 접속 정보 (`DATABASE_URL`이 URL이면 필요 없음) |
 | `DB_HOST` / `DB_PORT` | — | — | 예: `postgres` / `5432` |
+| `MEDIA_ROOT` | `api/media` | — | 리뷰 사진 저장 경로. 컨테이너에서는 볼륨을 붙인다 (`/app/media`) |
 | `REFRESH_COOKIE_SAMESITE` | `Lax` | — | 크로스 사이트면 `None` |
 | `REFRESH_COOKIE_SECURE` | `false` | — | HTTPS면 `true` |
 | `PUSH_API_TOKEN` | (빈 값) | 알림 ✅ | `POST /push/send` 토큰. 비어 있으면 `503` |

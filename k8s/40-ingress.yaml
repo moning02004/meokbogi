@@ -1,0 +1,35 @@
+# 웹과 API를 다른 호스트로 연다. API 경로(/restaurants, /guides …)가 웹 화면 경로와 겹쳐서 한 호스트에 섞지 않는다.
+#
+# k3s 의 traefik 기준. HTTPS 는 앞단의 Nginx Proxy Manager(NPM)가 맡으므로 여기는 http(80)만 받는다.
+#   브라우저 ─https→ NPM ─http→ traefik(k3s 노드:80) → 서비스
+# NPM 에 프록시 호스트 두 개(웹·API 도메인)를 만들고, 둘 다 k3s 노드 IP 의 80 포트로 보낸다 (Host 는 NPM 이 그대로 넘긴다).
+# traefik 은 요청 크기 제한이 기본으로 없다. NPM 에서 사진 올리기가 413 이면 API 프록시 호스트의
+# Advanced 에 client_max_body_size 16m; 를 넣는다 (서버 한도는 15MB).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: meokbogi
+  namespace: meokbogi
+  labels:
+    app.kubernetes.io/part-of: meokbogi
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: meokbogi.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: meokbogi-web
+                port: {name: http}
+    - host: api.meokbogi.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: meokbogi-api
+                port: {name: http}

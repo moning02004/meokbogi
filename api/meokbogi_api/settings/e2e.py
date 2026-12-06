@@ -26,5 +26,9 @@ REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405
     "DEFAULT_THROTTLE_CLASSES": [],
     # 로그인 뷰는 scope 한도를 직접 달고 있어서 비율 자체를 넉넉히 준다
-    "DEFAULT_THROTTLE_RATES": {"anon": "10000/min", "user": "10000/min", "login": "10000/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "10000/min", "user": "10000/min", "login": "10000/min",
+                               "photo": "10000/min"},
 }
+
+# 사진은 실행마다 새로 쓰는 임시 폴더에 둔다
+MEDIA_ROOT = Path(os.environ.get("E2E_MEDIA_ROOT", BASE_DIR / "e2e-media"))  # noqa: F405

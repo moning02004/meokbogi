@@ -69,3 +69,31 @@ class RestaurantReview(models.Model):
     @property
     def branch_name(self):
         return self.branch.name if self.branch_id else ""
+
+
+def review_photo_path(instance, filename):
+    # 이름은 추측할 수 없는 무작위 값이다. 사진 주소는 로그인 없이 열리므로(img 태그가 토큰을 못 보낸다)
+    # 주소를 아는 사람만 볼 수 있게 한다. 확장자는 저장할 때 바꾼 형식(webp)을 따른다.
+    return f"reviews/{instance.key[:2]}/{instance.key}{filename}"
+
+
+class ReviewPhoto(models.Model):
+    """리뷰에 붙인 사진. 고르는 즉시 먼저 올려 두고(review 비어 있음), 리뷰를 저장할 때 붙인다.
+
+    올려 두기만 하고 리뷰에 붙이지 않은 사진은 하루 뒤에 지운다 (apps/restaurant/photos.py).
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="review_photos")
+    review = models.ForeignKey(RestaurantReview, null=True, blank=True, on_delete=models.CASCADE,
+                               related_name="photos")
+    key = models.CharField(max_length=32, unique=True)
+    image = models.ImageField(upload_to=review_photo_path)
+    thumbnail = models.ImageField(upload_to=review_photo_path)
+    # 본 사진 크기. 화면이 사진을 받기 전에 자리를 잡아 두는 데 쓴다 (늦게 떠도 화면이 밀리지 않게)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    # 리뷰 안에서의 순서 (0부터)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]

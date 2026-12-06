@@ -17,6 +17,7 @@ interface EndpointArgs {
     restaurant?: number;
     review?: number;
     guide?: number;
+    photo?: number;
 }
 
 interface DynamicApiEndpointConfig {
@@ -138,6 +139,15 @@ export const RESTAURANT_REVIEW_API = {
     delete: {
         method: "delete",
         endpoint: (args: EndpointArgs) => `/restaurants/${args.restaurant}/reviews/${args.review}`
+    },
+} satisfies Record<string, StaticApiEndpointConfig | DynamicApiEndpointConfig>;
+
+// 리뷰 사진. 고르자마자 먼저 올리고, 리뷰를 저장할 때 photo_ids로 붙인다
+export const REVIEW_PHOTO_API = {
+    upload: {method: "post", endpoint: "/review-photos"},
+    delete: {
+        method: "delete",
+        endpoint: (args: EndpointArgs) => `/review-photos/${args.photo}`
     },
 } satisfies Record<string, StaticApiEndpointConfig | DynamicApiEndpointConfig>;
 
