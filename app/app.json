@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "먹보기",
+    "slug": "meokbogi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "meokbogi",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#F3F4F7",
+    "ios": {
+      "bundleIdentifier": "app.meokbogi",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "app.meokbogi",
+      "adaptiveIcon": {
+        "backgroundColor": "#BBDB7A",
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-monochrome.png"
+      },
+      "permissions": [],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F3F4F7",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "dark": {
+            "backgroundColor": "#0F1115",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

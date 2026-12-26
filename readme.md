@@ -272,6 +272,28 @@ npm run dev
 | 팜플렛 PDF | 시스템 라이브러리 pango가 필요 (`brew install pango` / `apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0`). 글꼴은 `python scripts/fetch_fonts.py`로 받음. 없으면 `/guides/{id}/pdf`만 `503`이고 나머지는 그대로 동작. Docker 이미지에는 둘 다 들어 있음 |
 | npm 스크립트 | `dev`(개발 서버) / `build`(프로덕션 빌드) / `start`(빌드 결과 실행) / `lint` |
 
+### 안드로이드 앱 (`app/`)
+
+먹보기 웹을 감싸는 앱(Expo SDK 58 + 웹뷰). 화면은 웹 그대로이고, 앱은 겉껍질만 맡는다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 웹 주소 | 빌드 때 `EXPO_PUBLIC_WEB_URL`(예: `https://meokbogi.example.com:3003`). 비우면 처음 켤 때 묻고, 연결이 안 되면 '주소 바꾸기' |
+| 이동 | 먹보기 웹 안에서만 다니고, 다른 사이트·지도·전화 링크는 바깥 앱으로 |
+| 앱 주소 | `meokbogi://open`(그냥 열기), `meokbogi://restaurant/12`(그 화면) — 다른 앱(예: 투게더 '연결 앱')이 이것으로 연다 |
+| 뒤로 | 웹 안에서 뒤로 → 첫 화면이면 '한 번 더 누르면 앱이 닫혀요' |
+| 알림 | 웹 푸시는 앱(웹뷰) 안에서는 오지 않는다. 알림이 필요하면 브라우저 홈 화면 앱을 같이 쓴다 |
+
+```bash
+cd app && npm install
+npm run typecheck && npm test          # 타입 검사 · 주소 규칙
+npx expo run:android                   # 연결한 폰·에뮬레이터에 개발 빌드
+```
+
+APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` 이 바뀌어 올라오면 만들어 Release `app-v{날짜}-{번호}` 에 올린다.
+저장소 설정 › Secrets and variables › Actions 의 Variables 에 `EXPO_PUBLIC_WEB_URL`, Secrets 에 서명 키(`ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`ANDROID_KEY_PASSWORD`, 없으면 디버그 키로 서명).
+서버 배포(deploy.yaml)는 `app-` 태그 릴리스를 건너뛴다.
+
 ---
 
 ## 6. 설계 노트
@@ -469,6 +491,7 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 │       ├── guide/                      # 먹골목: 골라서 건네는 목록, 공개 주소
 │       ├── push/                       # 웹 푸시 구독·발송
 │       └── urls.py                     # 전체 라우팅 집약
+├── app/                                # 안드로이드 앱 (Expo + 웹뷰, 먹보기 웹을 감쌈)
 ├── web/                                # Next.js 16 App Router
 │   ├── app/                            # 라우트 그룹별 레이아웃 + 페이지, PWA manifest
 │   ├── components/                     # 바텀시트·모달·탭바·뽑기 카드 등
@@ -478,7 +501,7 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 │   ├── store/                          # 클라이언트 상태 (세션 단위 유지)
 │   └── e2e/                            # Playwright E2E (실제 API + 웹 빌드, 모바일 크기)
 ├── .env.example                        # 직접 설치할 때 쓰는 설정 예시
-└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (Release → GHCR)
+└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (Release → GHCR), android.yaml (APK)
 ```
 
 ---

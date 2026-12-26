@@ -11,6 +11,8 @@ env:
 
 jobs:
   build-and-push:
+    # 앱 APK 릴리스(app-v…, android.yaml)는 서버 이미지를 만들지 않는다
+    if: ${{ !startsWith(github.event.release.tag_name, 'app-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
