@@ -1,8 +1,9 @@
 import {existsSync} from "node:fs";
 import path from "node:path";
 
-export const API_PORT = 8100
-export const WEB_PORT = 3100
+// 작업 폴더 여러 곳에서 동시에 돌리면 포트가 부딪힌다. E2E_API_PORT / E2E_WEB_PORT 로 바꾼다.
+export const API_PORT = Number(process.env.E2E_API_PORT ?? 8100)
+export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100)
 export const API_HOST = `http://localhost:${API_PORT}`
 export const API_DIR = path.resolve(__dirname, "../../api")
 
