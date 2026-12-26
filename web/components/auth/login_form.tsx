@@ -12,6 +12,7 @@ const SSO_ERRORS: Record<string, string> = {
     inactive: "사용이 중지된 계정이에요.",
     disabled: "통합 로그인이 꺼져 있어요.",
     unavailable: "통합 로그인 서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.",
+    invalid: "통합 로그인 정보를 확인하지 못했어요. 관리자에게 알려 주세요.",
 }
 const ssoErrorText = (code: string) => SSO_ERRORS[code] ?? "통합 로그인에 실패했어요. 다시 해 주세요."
 

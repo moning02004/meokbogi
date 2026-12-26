@@ -234,3 +234,14 @@ REFRESH_COOKIE_SECURE = os.environ.get("REFRESH_COOKIE_SECURE", "false").lower()
 # 서명 키(VAPID_PRIVATE_KEY)는 비워 두면 처음 쓸 때 만들어 DB에 저장한다.
 # sub 값은 비워 두면 PUBLIC_WEB_ORIGIN(https일 때)을 쓴다. 애플은 mailto: 나 https: 만 받는다.
 VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "")
+
+# 로그는 표준 출력으로 (kubectl logs·docker logs 에서 보인다). Django 기본값은 DEBUG=False 일 때
+# 500 오류의 Traceback 을 어디에도 찍지 않아 운영에서 원인을 볼 수 없었다.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}

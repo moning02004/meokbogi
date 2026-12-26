@@ -298,13 +298,16 @@ def oidc_callback(request):
         claims = verify_id_token(tokens["id_token"], doc, c, flow["n"])
         claims = {**userinfo(doc, tokens.get("access_token"), str(claims["sub"])), **claims}
         user = resolve_user(doc["issuer"], claims, c)
+        update_last_login(None, user)
+        refresh = RefreshToken.for_user(user)
     except OidcError as e:
         log.warning("통합 로그인 실패(%s): %s", e.code, e)
         return _to_web(request, error=e.code)
+    except Exception:  # 서버 오류 화면 대신 로그인 화면으로 돌려보내고, 원인은 로그에
+        log.exception("통합 로그인 처리 중 오류")
+        return _to_web(request, error="failed")
 
-    update_last_login(None, user)
     resp = _to_web(request, path=flow.get("next") or "/home")
-    refresh = RefreshToken.for_user(user)
     resp.set_cookie(key=settings.REFRESH_COOKIE_NAME, value=str(refresh),
                     max_age=int(api_settings.REFRESH_TOKEN_LIFETIME.total_seconds()), httponly=True,
                     samesite=settings.REFRESH_COOKIE_SAMESITE, secure=settings.REFRESH_COOKIE_SECURE)
