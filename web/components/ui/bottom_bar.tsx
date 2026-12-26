@@ -8,7 +8,8 @@ import { menuItems } from "@/constants/menus";
 // 투게더 앱 탭바와 같은 모양: 화면 아래 떠 있는 둥근 바(양옆 20·아래 16), 높이 54, 아이콘만(이름은 읽어 주기용),
 // 고른 탭은 칸을 꽉 채운 연한 포인트색. 가운데 '음식점등록'은 포인트색 동그라미.
 // 바가 내용 위에 떠 있으므로 스크롤 영역 아래에 BOTTOMBAR_SPACE 만큼 여백을 둔다.
-export const BOTTOMBAR_SPACE = "pb-[86px]";
+// scroll-pb: 버튼으로 옮겨 가거나 scrollIntoView 할 때도 바 위에서 멈추게 (바 아래에 가려 눌리지 않던 것)
+export const BOTTOMBAR_SPACE = "pb-[86px] scroll-pb-[86px]";
 
 export function Bottombar() {
     const router = useAppRouter();

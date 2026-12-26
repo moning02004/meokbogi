@@ -112,7 +112,7 @@ export default function Page() {
     if (!user) return <LoadingPage/>
     return (
         <Suspense fallback={<LoadingPage/>}>
-            <div className="h-[100%] pb-6">
+            <div className="min-h-[100%] pb-6">
 
                 {/* ---- 프로필 헤더 ---- */}
                 <div className="px-5 pt-6 pb-1">
