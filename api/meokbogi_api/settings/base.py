@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.restaurant",
     "apps.guide",
     "apps.push",
+    "apps.sso",  # 통합 로그인 (OIDC) — apps/sso/oidc.py
 ]
 
 MIDDLEWARE = [

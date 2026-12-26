@@ -294,6 +294,25 @@ APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` �
 저장소 설정 › Secrets and variables › Actions 의 Variables 에 `EXPO_PUBLIC_WEB_URL`, Secrets 에 서명 키(`ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`ANDROID_KEY_PASSWORD`, 없으면 디버그 키로 서명).
 서버 배포(deploy.yaml)는 `app-` 태그 릴리스를 건너뛴다.
 
+### 통합 로그인 (OIDC)
+
+Authentik·Keycloak 같은 OIDC IdP 로 로그인한다 (Authorization Code + PKCE, `api/apps/sso/oidc.py`). 설정이 없으면 버튼이 보이지 않는다.
+
+1. IdP 에 앱(클라이언트)을 만든다
+   - **Authentik**: Applications › Providers › OAuth2/OpenID Provider (Confidential) → Redirect URI 에 `https://<API 주소>/auth/oidc/callback`, Scopes 에 openid·profile·email. Issuer 는 `https://<authentik>/application/o/<앱 slug>/`
+   - **Keycloak**: Clients › Create client (OpenID Connect, Client authentication 켬, Standard flow) → Valid redirect URIs 에 같은 주소. Issuer 는 `https://<keycloak>/realms/<realm>`
+2. API `.env`(k8s 는 ConfigMap·Secret)에 `OIDC_ISSUER`·`OIDC_CLIENT_ID`·`OIDC_CLIENT_SECRET`·`OIDC_REDIRECT_URI` 를 넣고 API 만 다시 띄운다 → 로그인 화면에 '통합 로그인'
+3. 처음 들어오는 사람은 IdP 의 아이디(`preferred_username`)와 같은 먹보기 아이디, 또는 IdP 가 확인한(`email_verified`) 같은 이메일의 계정과 이어진다. 없으면 새 계정(비밀번호 로그인은 막힘)을 만든다. 두 동작은 `OIDC_LINK_EXISTING`·`OIDC_CREATE_USERS` 로 끈다. 한 번 이어지면 IdP 의 고유 번호(sub)로 찾는다 (관리자 › 통합 로그인에서 보고 끊을 수 있음)
+4. 돌아오면 아이디·비밀번호 로그인과 같은 refresh 쿠키를 받는다 → 로그아웃은 먹보기에서만 (IdP 에는 로그인이 남아 다음엔 바로 들어온다)
+
+| 확인하는 것 | |
+| --- | --- |
+| id_token | IdP 공개키(JWKS) 서명(비대칭만, HS256 거절)·발급자·대상(client_id)·만료·nonce |
+| 요청 위조 | state + PKCE, 둘 다 서명한 10분짜리 httponly 쿠키에 |
+| 돌아갈 곳 | 먹보기 웹(`PUBLIC_WEB_ORIGIN`, 없으면 첫 `CORS_ALLOWED_ORIGINS`) 안의 경로만 |
+
+앱(`app/`)·투게더 '연결 앱' 웹뷰는 `…/auth/oidc/start` 부터 먹보기로 돌아올 때까지 IdP 화면을 웹뷰 안에서 연다 (쿠키가 앱에 남게).
+
 ---
 
 ## 6. 설계 노트
@@ -324,6 +343,9 @@ APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` �
 | `POST` | `/auth/obtain-token` | — | 로그인. access 토큰 반환 + refresh 쿠키 발급 |
 | `POST` | `/auth/refresh-token` | 쿠키 | access 토큰 재발급 (refresh 토큰도 회전) |
 | `DELETE` | `/auth/token` | — | 로그아웃. refresh 쿠키 무효화 (`204`) |
+| `GET` | `/auth/oidc/config` | — | 통합 로그인 켜짐 여부·버튼 글자 `{enabled, label}` |
+| `GET` | `/auth/oidc/start?next=/home` | — | IdP 로그인으로 넘김 (`302`) |
+| `GET` | `/auth/oidc/callback` | — | IdP 에서 돌아옴 → refresh 쿠키 + 웹으로 `302` (실패면 웹 `/login?sso_error=…`) |
 | `GET` `PATCH` | `/users/me` | ✅ | 내 정보 + 누적 통계 + 앱 버전 / 표시 이름 수정 |
 | `PATCH` | `/users/me/password` | ✅ | 비밀번호 변경 (`204`) |
 | `GET` | `/users/me/export` | ✅ | 내 기록 내보내기 (JSON, `?type=csv`면 CSV) |
@@ -467,12 +489,18 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 | `PUBLIC_WEB_ORIGIN` | — | — | 푸시 서명 연락처 기본값(https일 때), 팜플렛 PDF의 QR에 넣는 웹 주소. 비우면 QR은 요청을 보낸 웹 앱의 주소로 만듦 |
 | `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | 자동 생성 / — | — | 푸시 서명 키와 연락처 (`mailto:` 또는 `https:`) |
 | `APP_VERSION` / `APP_RELEASE_DATE` / `APP_LAST_UPDATED_AT` | 코드 기본값 | — | `/users/me`가 반환하는 버전 표기 |
+| `OIDC_ISSUER` / `OIDC_CLIENT_ID` | — | 통합 로그인 ✅ | 둘 다 있으면 로그인 화면에 '통합 로그인' 버튼. 아래 [통합 로그인](#통합-로그인-oidc) |
+| `OIDC_CLIENT_SECRET` | — | — | 기밀 클라이언트의 비밀값 (공개 클라이언트면 비움, PKCE 는 늘 씀) |
+| `OIDC_REDIRECT_URI` | 요청 주소로 만듦 | 프록시 뒤 ✅ | IdP 에 등록한 돌아올 주소 `https://<API>/auth/oidc/callback` |
+| `OIDC_LABEL` / `OIDC_SCOPES` | `통합 로그인` / `openid profile email` | — | 버튼 글자 / 요청 범위 |
+| `OIDC_LINK_EXISTING` / `OIDC_CREATE_USERS` | `true` / `true` | — | 처음 오는 사람을 같은 아이디·확인된 이메일의 기존 계정과 잇기 / 없으면 새 계정 만들기 |
 
 ### Web
 
 | 변수 | 필수 | 설명 |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_HOST` | ✅ | API 베이스 URL. **빌드 시점**에 번들로 주입 |
+| `NEXT_PUBLIC_APP_DOWNLOAD_URL` | — | 안드로이드 브라우저·웹뷰에서 처음 뜨는 '앱 다운로드' 시트의 링크 (**빌드 시점**). 비우면 GitHub 의 `app-latest` 릴리스 APK |
 | `API_INTERNAL_HOST` | — | 웹 서버가 API를 부를 주소 (실행 시점). 먹골목 공개 화면(`/g/{token}`)의 링크 미리보기를 서버에서 그릴 때만 씀. 비우면 `NEXT_PUBLIC_API_HOST`로 부르고, 닿지 않으면 브라우저가 대신 읽어서 화면은 그대로 뜨고 미리보기만 기본 문구가 됨 |
 
 ---
@@ -490,6 +518,7 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 │       ├── restaurant/                 # 음식점·지점·메뉴·리뷰, 뽑기, 백업
 │       ├── guide/                      # 먹골목: 골라서 건네는 목록, 공개 주소
 │       ├── push/                       # 웹 푸시 구독·발송
+│       ├── sso/                        # 통합 로그인 (OIDC: Authentik·Keycloak)
 │       └── urls.py                     # 전체 라우팅 집약
 ├── app/                                # 안드로이드 앱 (Expo + 웹뷰, 먹보기 웹을 감쌈)
 ├── web/                                # Next.js 16 App Router

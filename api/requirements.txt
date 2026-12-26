@@ -19,3 +19,6 @@ pillow>=11,<14
 segno>=1.6,<2
 # 웹 푸시 (VAPID 서명 + 페이로드 암호화)
 pywebpush>=2.5,<3
+# 통합 로그인(OIDC): id_token 서명 확인(PyJWT + cryptography), IdP 호출
+pyjwt[crypto]>=2.8,<3
+requests>=2.31,<3

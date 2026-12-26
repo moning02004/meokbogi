@@ -29,9 +29,18 @@ export function sameOrigin(url: string, base: string): boolean {
   return !!a && a === originOf(base);
 }
 
-/** 웹뷰가 열려는 주소를 어떻게 할지: 안에서(inside) / 바깥 브라우저·다른 앱(outside) / 막기(block) */
-export function routeRequest(url: string, base: string): 'inside' | 'outside' | 'block' {
+/** 통합 로그인 시작 주소 (API /auth/oidc/start) — 여기서부터 먹보기 웹으로 돌아올 때까지는 IdP 로그인 화면도 앱 안에서 연다 */
+export function isAuthStart(url: string): boolean {
+  return /^https?:\/\/[^/?#]+(\/[^?#]*)?\/auth\/oidc\/start([?#]|$)/i.test(url ?? '');
+}
+
+/**
+ * 웹뷰가 열려는 주소를 어떻게 할지: 안에서(inside) / 바깥 브라우저·다른 앱(outside) / 막기(block).
+ * signingIn = 통합 로그인 중(isAuthStart 를 지난 뒤 먹보기 웹으로 돌아오기 전) — 그동안은 http(s) 를 앱 안에서 (쿠키가 앱에 남게)
+ */
+export function routeRequest(url: string, base: string, signingIn = false): 'inside' | 'outside' | 'block' {
   if (sameOrigin(url, base)) return 'inside';
+  if ((signingIn || isAuthStart(url)) && /^https?:\/\//i.test(url)) return 'inside';
   if (/^about:(blank|srcdoc)$/i.test(url) || /^(data|blob):/i.test(url)) return 'inside'; // 페이지가 만든 내용(다운로드·미리보기)
   if (/^(https?|tel|mailto|sms|geo|intent|nmap|kakaomap|kakaotalk|market):/i.test(url)) return 'outside';
   return 'block'; // javascript:, file:, content: 같은 것

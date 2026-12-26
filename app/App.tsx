@@ -2,6 +2,7 @@
  * 먹보기 앱 — 집에서 띄운 먹보기 웹을 앱으로 감싼다 (웹이 곧 화면, 앱은 겉껍질).
  *  - 주소: 빌드 때 EXPO_PUBLIC_WEB_URL, 없으면 처음 켤 때 묻는다(기기에 저장, '주소 바꾸기'로 다시).
  *  - 먹보기 웹 안에서만 다니고, 다른 사이트·지도·전화는 바깥 앱으로 (src/links.ts routeRequest).
+ *    통합 로그인(API /auth/oidc/start → IdP)은 먹보기로 돌아올 때까지 앱 안에서 (로그인 쿠키가 앱에 남게).
  *  - 앱 주소 meokbogi://open(그냥 열기)·meokbogi://<경로> → 그 화면 (투게더 홈 '연결 앱'이 이것으로 연다).
  *  - 안드로이드 뒤로: 웹 안에서 뒤로 → 탭 첫 화면(홈·뽑기·음식점·내정보, 하단 메뉴가 보이는 곳)이면 '한 번 더 누르면 앱이 닫혀요' → 2초 안에 한 번 더면 닫기 (투게더와 같음).
  */
@@ -16,7 +17,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
-import { deepLinkPath, isTabRoot, normalizeAddress, routeRequest, START_PATH } from './src/links';
+import { deepLinkPath, isAuthStart, isTabRoot, normalizeAddress, routeRequest, sameOrigin, START_PATH } from './src/links';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const hideSplash = () => { void SplashScreen.hideAsync().catch(() => undefined); };
@@ -75,6 +76,7 @@ function Web({ base, c, onChangeAddress }: { base: string; c: Colors; onChangeAd
   const lastBack = useRef(0);
   const loaded = useRef(false);
   const current = useRef(base);
+  const signingIn = useRef(false); // 통합 로그인 중 (IdP 화면도 앱 안에서)
   const [uri, setUri] = useState(base + START_PATH);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -122,7 +124,9 @@ function Web({ base, c, onChangeAddress }: { base: string; c: Colors; onChangeAd
         originWhitelist={['*']}
         onShouldStartLoadWithRequest={(req: WebViewNavigation & { isTopFrame?: boolean }) => {
           if (req.isTopFrame === false) return true; // 페이지 안 작은 창(iframe)은 그대로
-          const where = routeRequest(req.url, base);
+          if (isAuthStart(req.url)) signingIn.current = true;
+          else if (sameOrigin(req.url, base)) signingIn.current = false; // 먹보기로 돌아옴
+          const where = routeRequest(req.url, base, signingIn.current);
           if (where === 'inside') return true;
           if (where === 'outside') void Linking.openURL(req.url).catch(() => undefined);
           return false;

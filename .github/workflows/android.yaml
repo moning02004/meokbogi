@@ -135,3 +135,16 @@ jobs:
           body: ${{ github.event.head_commit.message }}
           make_latest: false
           files: meokbogi-*.apk
+
+      # 늘 같은 주소로 받는 '최신 앱' — 웹의 '앱 다운로드'(web/components/app_download_prompt.tsx)가 가리킨다:
+      #   https://github.com/<저장소>/releases/download/app-latest/meokbogi.apk
+      - name: 최신 앱 주소 갱신 (app-latest)
+        run: cp "$GITHUB_WORKSPACE"/meokbogi-*.apk "$GITHUB_WORKSPACE/meokbogi.apk"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: 먹보기 앱 (최신)
+          body: "늘 최신 먹보기 안드로이드 앱이에요. 이번 버전: ${{ env.TAG }}"
+          make_latest: false
+          overwrite_files: true
+          files: meokbogi.apk

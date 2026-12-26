@@ -4,6 +4,7 @@ from apps.auth import views as auth_views
 from apps.guide import views as guide_views
 from apps.push import views as push_views
 from apps.restaurant import views as restaurant_views
+from apps.sso import oidc
 from apps.zone import views as zone_views
 
 urlpatterns = [
@@ -13,6 +14,10 @@ urlpatterns = [
     path("auth/obtain-token", auth_views.ObtainTokenAPIView.as_view(), name="obtain-token"),
     path("auth/refresh-token", auth_views.RefreshTokenAPIView.as_view(), name="refresh-token"),
     path("auth/token", auth_views.LogoutAPIView.as_view(), name="logout"),
+    # 통합 로그인 (OIDC — Authentik·Keycloak). 설정이 없으면 config 가 enabled:false
+    path("auth/oidc/config", oidc.oidc_config, name="oidc-config"),
+    path("auth/oidc/start", oidc.oidc_start, name="oidc-start"),
+    path("auth/oidc/callback", oidc.oidc_callback, name="oidc-callback"),
     path("users/me", auth_views.UserInfoAPIView.as_view(), name="my-info"),
     path("users/me/password", auth_views.ChangePasswordAPIView.as_view(), name="change-password"),
     path("users/me/export", restaurant_views.ArchiveExportAPIView.as_view(), name="archive-export"),

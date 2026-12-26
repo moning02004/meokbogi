@@ -22,6 +22,11 @@ data:
   # 웹과 API가 같은 도메인의 하위 주소라 Lax 로 충분하다. 브라우저는 NPM 의 https 로 보므로 Secure.
   REFRESH_COOKIE_SAMESITE: Lax
   REFRESH_COOKIE_SECURE: "true"
+  # (선택) 통합 로그인 — OIDC_ISSUER·OIDC_CLIENT_ID 가 있으면 켜진다. 비밀값 OIDC_CLIENT_SECRET 은 meokbogi.env(Secret)에.
+  # NPM 뒤에서 Django 는 http 로 보므로 돌아올 주소는 꼭 적는다 (IdP 에도 똑같이 등록).
+  # OIDC_ISSUER: https://auth.example.com/application/o/meokbogi/
+  # OIDC_CLIENT_ID: meokbogi
+  # OIDC_REDIRECT_URI: https://api.meokbogi.example.com/auth/oidc/callback
   # DATABASE_URL=local 일 때 붙는 곳 (10-postgres.yaml 의 Service 이름)
   DB_HOST: postgres
   DB_PORT: "5432"

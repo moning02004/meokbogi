@@ -1,15 +1,43 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
+import {API_HOST} from "@/constants/api";
 import {ApiError, apiRequest} from "@/lib/api";
 import {useAuthStore} from "@/store/auth";
 import {useAppRouter} from "@/components/navigation_progress";
+
+// 통합 로그인(OIDC)이 실패해 돌아왔을 때 (?sso_error=…) — 코드는 api/apps/sso/oidc.py 의 OidcError 와 같다
+const SSO_ERRORS: Record<string, string> = {
+    denied: "통합 로그인을 취소했어요.",
+    expired: "통합 로그인 시간이 지났어요. 다시 눌러 주세요.",
+    no_account: "먹보기에 등록되지 않은 계정이에요. 관리자에게 계정을 요청해 주세요.",
+    inactive: "사용이 중지된 계정이에요.",
+    disabled: "통합 로그인이 꺼져 있어요.",
+    unavailable: "통합 로그인 서버에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요.",
+}
+const ssoErrorText = (code: string) => SSO_ERRORS[code] ?? "통합 로그인에 실패했어요. 다시 해 주세요."
 
 export const LoginForm = () => {
     const router = useAppRouter()
     const [username, setUsername] = useState<string>("")
     const [password, setPassword] = useState<string>("")
-    const [errorMessage, setErrorMessage] = useState<string>("")
+    // 통합 로그인이 실패해 돌아왔으면(?sso_error=…) 그 이유부터 보여 준다
+    const [errorMessage, setErrorMessage] = useState<string>(() => {
+        const code = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("sso_error")
+        return code ? ssoErrorText(code) : ""
+    })
     const [isSubmitting, setIsSubmitting] = useState(false)
     const {setAuth} = useAuthStore.getState();
+    // 통합 로그인 버튼: API 에 설정(OIDC_ISSUER·OIDC_CLIENT_ID)이 있을 때만 보인다
+    const [sso, setSso] = useState<{ label: string } | null>(null)
+
+    useEffect(() => {
+        fetch(`${API_HOST}/auth/oidc/config`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((c: { enabled: boolean, label: string | null } | null) => setSso(c?.enabled ? {label: c.label || "통합 로그인"} : null))
+            .catch(() => setSso(null))
+        if (window.location.search.includes("sso_error=")) {
+            window.history.replaceState(null, "", window.location.pathname)  // 새로고침해도 다시 뜨지 않게
+        }
+    }, [])
 
     const handleLogin = async () => {
         if (isSubmitting) return
@@ -97,6 +125,26 @@ export const LoginForm = () => {
                 >
                     {isSubmitting ? "로그인 중…" : "로그인"}
                 </button>
+
+                {sso && (
+                    <>
+                        <div className="flex items-center gap-3 my-5 text-[12.5px] font-semibold text-ink4" aria-hidden>
+                            <span className="flex-1 h-px bg-line"/>또는<span className="flex-1 h-px bg-line"/>
+                        </div>
+                        {/* 페이지째 API 로 넘어가 IdP 에서 로그인하고, 돌아오면 /home 이 쿠키로 로그인한다 */}
+                        <a
+                            href={`${API_HOST}/auth/oidc/start?next=${encodeURIComponent("/home")}`}
+                            className="w-full h-14 rounded-[18px] flex items-center justify-center gap-2 bg-fill text-ink font-bold text-[16px] cursor-pointer sm:hover:bg-fill-hover active:scale-[0.99] transition-all"
+                        >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                                 strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                                <rect x="4" y="10" width="16" height="11" rx="2.5"/>
+                                <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+                            </svg>
+                            {sso.label}
+                        </a>
+                    </>
+                )}
             </div>
         </div>
     )

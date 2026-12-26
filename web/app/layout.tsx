@@ -7,6 +7,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import {ServiceWorkerRegistrar} from "@/components/service_worker";
 import {NavigationProvider} from "@/components/navigation_progress";
+import {AppDownloadPrompt} from "@/components/app_download_prompt";
 
 const geistMono = Geist_Mono({
     variable: "--font-geist-mono",
@@ -50,6 +51,7 @@ export default function RootLayout({
             {children}
         </NavigationProvider>
         <ServiceWorkerRegistrar/>
+        <AppDownloadPrompt/>
 
         <Toaster position="bottom-center" containerStyle={{
             bottom: 90  // 떠 있는 메뉴바(54 + 아래 16) 위

@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/links.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { normalizeAddress, originOf, sameOrigin, routeRequest, deepLinkPath, isTabRoot } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
+const { normalizeAddress, originOf, sameOrigin, routeRequest, deepLinkPath, isTabRoot, isAuthStart } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
 
 // 주소 넣기
 assert.equal(normalizeAddress('meokbogi.example.com'), 'https://meokbogi.example.com');
@@ -33,6 +33,16 @@ assert.equal(routeRequest('tel:0212345678', base), 'outside');
 assert.equal(routeRequest('nmap://place?id=1', base), 'outside');
 assert.equal(routeRequest('javascript:alert(1)', base), 'block');
 assert.equal(routeRequest('file:///etc/passwd', base), 'block');
+
+// 통합 로그인 중에는 API·IdP 도 앱 안에서
+assert.ok(isAuthStart('https://api.a.example/auth/oidc/start?next=%2Fhome'));
+assert.ok(isAuthStart('http://localhost:8100/auth/oidc/start'));
+assert.ok(!isAuthStart('https://api.a.example/auth/oidc/callback?code=1'));
+assert.ok(!isAuthStart('https://evil.example/x?u=/auth/oidc/start'));
+assert.equal(routeRequest('https://api.a.example/auth/oidc/start?next=/home', base), 'inside');
+assert.equal(routeRequest('https://idp.example/realms/home/auth?x', base), 'outside');
+assert.equal(routeRequest('https://idp.example/realms/home/auth?x', base, true), 'inside');
+assert.equal(routeRequest('javascript:alert(1)', base, true), 'block');
 
 // 앱 주소
 assert.equal(deepLinkPath('meokbogi://open'), '/');
