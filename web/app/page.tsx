@@ -11,19 +11,36 @@ import {MdSentimentNeutral, MdSentimentSatisfiedAlt, MdSentimentVeryDissatisfied
 
 import {InstallAppSection} from "@/components/ui/install_app_section"
 import {getReviewTextBox} from "@/components/ui/review_textbox"
+import {LoadingPage} from "@/components/loading"
+import {attemptAutoLogin} from "@/lib/auth"
 import {useAuthStore} from "@/store/auth"
 
 const INSTALL_COMMAND = "curl -fsSL https://raw.githubusercontent.com/moning02004/meokbogi/main/install.sh | bash"
 
 export default function Page() {
     const router = useAppRouter()
-    const {token} = useAuthStore.getState()
-
+    // 첫 화면(홈 화면 앱의 시작 주소이기도 하다). 로그인돼 있으면 소개 없이 바로 홈으로 들어간다.
+    // 확인하는 동안 소개가 잠깐 보였다 넘어가지 않게 로딩 화면을 띄운다.
+    const [isCheckingLogin, setIsCheckingLogin] = useState(true)
     const [copied, setCopied] = useState(false)
 
     useEffect(() => {
-        if (token) router.replace("/home")
-    }, [token, router]);
+        // 이 탭에서 이미 로그인했으면 토큰이 있다
+        if (useAuthStore.getState().token) {
+            router.replace("/home")
+            return
+        }
+        // 새로 연 탭·앱이면 토큰은 없어도 로그인 유지 쿠키가 남아 있을 수 있다
+        let isActive = true
+        attemptAutoLogin().then((success) => {
+            if (!isActive) return
+            if (success) router.replace("/home")
+            else setIsCheckingLogin(false)
+        })
+        return () => {
+            isActive = false
+        }
+    }, [router]);
 
     useEffect(() => {
         if (!copied) return
@@ -36,6 +53,8 @@ export default function Page() {
             .then(() => setCopied(true))
             .catch(() => toast.error("복사하지 못했어요. 명령어를 직접 선택해 복사해주세요."))
     }
+
+    if (isCheckingLogin) return <LoadingPage/>
 
     return (
         <div className="min-h-[100dvh] bg-surface">
