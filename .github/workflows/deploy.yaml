@@ -1,25 +1,69 @@
-# .github/workflows/docker-publish.yml
-name: Docker Publish
+# 서버 릴리스: main 에 푸시하면 이미지를 빌드해 GHCR 에 올리고, 다 올라간 뒤에 태그와 Release 를 만든다.
+# 그래서 Release(태그)가 있으면 그 태그의 이미지는 언제든 바로 배포할 수 있다.
+#
+#  - 태그: v{한국 날짜}-{번호}. 예) v2026.12.26-7
+#    번호는 날짜와 상관없이 기존 v…-N 태그 중 가장 큰 번호 + 1 이라 하나씩 올라간다 (빠지는 번호 없음).
+#  - 이미지: ghcr.io/<owner>/meokbogi-api:<태그>, meokbogi-web:<태그> (와 latest)
+#  - app/ (안드로이드 앱, android.yaml 의 app-v… 릴리스)와 문서만 바뀐 푸시는 건너뛴다. 손으로도 돌릴 수 있다.
+#  - 저장소 secret NEXT_PUBLIC_API_HOST: 웹 번들에 들어가는 API 주소
+#
+# Release 를 GITHUB_TOKEN 으로 만들면 다른 워크플로가 깨지 않으므로, 빌드와 Release 만들기를 이 워크플로 안에서 한다.
+name: Release
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths-ignore:
+      - "app/**"
+      - ".github/workflows/android.yaml"
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 태그·Release 만들기
+  packages: write   # GHCR 에 이미지 올리기
+
+# 두 푸시가 겹쳐도 번호가 같아지지 않게 하나씩 돈다 (앞 실행이 태그를 만든 뒤에 다음 번호를 센다)
+concurrency:
+  group: release-main
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_OWNER: ${{ github.repository_owner }}
 
 jobs:
-  build-and-push:
-    # 앱 APK 릴리스(app-v…, android.yaml)는 서버 이미지를 만들지 않는다
-    if: ${{ !startsWith(github.event.release.tag_name, 'app-') }}
+  release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 태그를 다 받아 다음 번호를 센다
+
+      - name: 태그 정하기 (v날짜-번호)
+        id: version
+        run: |
+          git fetch --tags --force --quiet
+          last=$(git tag --list 'v*' | sed -n -E 's/^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-([0-9]+)$/\1/p' | sort -n | tail -n 1)
+          next=$(( ${last:-0} + 1 ))
+          day=$(TZ=Asia/Seoul date +%Y.%m.%d)
+          tag="v${day}-${next}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::태그 $tag 가 이미 있어요"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "### $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 웹 API 주소 확인
+        env:
+          API_HOST: ${{ secrets.NEXT_PUBLIC_API_HOST }}
+        run: |
+          if [ -z "$API_HOST" ]; then echo "::error::저장소 secret NEXT_PUBLIC_API_HOST 가 없어요. 웹이 API를 찾지 못해요."; exit 1; fi
+
+      - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -28,33 +72,46 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Lowercase image owner
-        id: owner
-        run: echo "owner=$(echo '${{ env.IMAGE_OWNER }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-
-      - name: Release date
-        id: release
-        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-
-      - name: Build and push for API
-        uses: docker/build-push-action@v5
+      # 바뀌지 않은 층은 지난 빌드의 캐시를 쓴다 (pip·npm 설치, 글꼴 받기)
+      - name: API 이미지
+        uses: docker/build-push-action@v6
         with:
           context: ./api
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.owner }}/meokbogi-api:${{ github.event.release.tag_name }}
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.owner }}/meokbogi-api:latest
+            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-api:${{ steps.version.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-api:latest
           build-args: |
-            APP_VERSION=${{ github.event.release.tag_name }}
-            APP_LAST_UPDATED_AT=${{ steps.release.outputs.date }}
+            APP_VERSION=${{ steps.version.outputs.tag }}
+            APP_LAST_UPDATED_AT=${{ steps.version.outputs.date }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
 
-      - name: Build and push for Web
-        uses: docker/build-push-action@v5
+      - name: 웹 이미지
+        uses: docker/build-push-action@v6
         with:
           context: ./web
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.owner }}/meokbogi-web:${{ github.event.release.tag_name }}
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.owner }}/meokbogi-web:latest
+            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-web:${{ steps.version.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-web:latest
           build-args: |
             NEXT_PUBLIC_API_HOST=${{ secrets.NEXT_PUBLIC_API_HOST }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      # 이미지가 다 올라간 뒤에 태그를 만든다. 중간에 실패하면 태그도 Release 도 생기지 않는다.
+      - name: 태그·Release 만들기
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: 먹보기 ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            ```
+            ghcr.io/${{ steps.version.outputs.owner }}/meokbogi-api:${{ steps.version.outputs.tag }}
+            ghcr.io/${{ steps.version.outputs.owner }}/meokbogi-web:${{ steps.version.outputs.tag }}
+            ```
+            배포: `MEOKBOGI_TAG=${{ steps.version.outputs.tag }} ./k8s/deploy.sh`
