@@ -1,8 +1,10 @@
 import {apiRequest, refreshAccessToken} from "@/lib/api";
+import {pauseSsoAuto} from "@/lib/sso_auto";
 
 export const authLogout = async () => {
     await apiRequest.delete("/auth/token").catch(() => null);
     sessionStorage.clear()
+    pauseSsoAuto()  // 투게더 연결 앱 안에서 로그아웃해도 곧바로 통합 로그인으로 다시 들어가지 않게
     window.location.replace("/login")
 }
 

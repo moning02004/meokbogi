@@ -5,6 +5,7 @@ import {Suspense, useEffect, useState} from "react";
 import {LoadingPage} from "@/components/loading";
 import {LoginForm} from "@/components/auth/login_form";
 import {attemptAutoLogin} from "@/lib/auth";
+import {startSsoAutomatically} from "@/lib/sso_auto";
 
 export default function Page() {
     const router = useRouter()
@@ -17,7 +18,8 @@ export default function Page() {
                 router.replace("/home")
                 return
             }
-            setIsCheckingAutoLogin(false)
+            // 투게더 연결 앱이면 통합 로그인을 바로 (실패해 돌아왔거나 직접 로그아웃했으면 폼을 보인다)
+            startSsoAutomatically().then((started) => { if (!started) setIsCheckingAutoLogin(false) })
         })
     }, [])
 

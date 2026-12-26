@@ -13,6 +13,7 @@ import {InstallAppSection} from "@/components/ui/install_app_section"
 import {getReviewTextBox} from "@/components/ui/review_textbox"
 import {LoadingPage} from "@/components/loading"
 import {attemptAutoLogin} from "@/lib/auth"
+import {startSsoAutomatically} from "@/lib/sso_auto"
 import {useAuthStore} from "@/store/auth"
 
 const INSTALL_COMMAND = "curl -fsSL https://raw.githubusercontent.com/moning02004/meokbogi/main/install.sh | bash"
@@ -35,7 +36,7 @@ export default function Page() {
         attemptAutoLogin().then((success) => {
             if (!isActive) return
             if (success) router.replace("/home")
-            else setIsCheckingLogin(false)
+            else startSsoAutomatically().then((started) => { if (!started && isActive) setIsCheckingLogin(false) })  // 투게더 연결 앱이면 통합 로그인으로
         })
         return () => {
             isActive = false
