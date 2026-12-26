@@ -2,6 +2,8 @@
 #  - main 에 푸시하면(app/ 가 바뀌었을 때만) 빌드하고 GitHub Release 'app-v{날짜}-{번호}' 를 만든다. 손으로도 돌릴 수 있다.
 #    서버 릴리스(deploy.yaml)는 app/ 만 바뀐 푸시를 건너뛰고 태그 번호를 셀 때 'app-' 태그를 세지 않는다.
 #    'Latest' 표시는 서버 릴리스에 남겨 둔다(make_latest: false).
+#  - 'app-latest' 릴리스에 늘 최신 meokbogi.apk 와 version.json(번호·주소·sha256)을 둔다.
+#    앱은 version.json 을 보고 스스로 새 버전을 받아 설치 화면을 띄운다 (app/src/updater.tsx).
 #  - 저장소 설정 › Secrets and variables › Actions:
 #      Variables: EXPO_PUBLIC_WEB_URL (예: https://meokbogi.example.com:3003) — 앱에 그대로 들어가는 값(비밀 아님).
 #                 비워 두면 앱이 처음 켤 때 주소를 묻는다.
@@ -31,6 +33,8 @@ jobs:
         working-directory: app
     env:
       EXPO_PUBLIC_WEB_URL: ${{ vars.EXPO_PUBLIC_WEB_URL }}
+      # 앱이 새 버전을 확인하는 곳 (아래 '최신 앱 주소 갱신'이 올린다)
+      EXPO_PUBLIC_UPDATE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/app-latest/version.json
       NODE_ENV: production
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +144,22 @@ jobs:
       # 늘 같은 주소로 받는 '최신 앱' — 웹의 '앱 다운로드'(web/components/app_download_prompt.tsx)가 가리킨다:
       #   https://github.com/<저장소>/releases/download/app-latest/meokbogi.apk
       - name: 최신 앱 주소 갱신 (app-latest)
-        run: cp "$GITHUB_WORKSPACE"/meokbogi-*.apk "$GITHUB_WORKSPACE/meokbogi.apk"
+        working-directory: .
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          APK="meokbogi-${TAG}.apk"
+          cp "$APK" meokbogi.apk
+          # 앱의 자동 업데이트가 읽는 파일 — url 은 버전마다 따로 있는 릴리스의 APK (sha256 과 늘 맞는다)
+          APK_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK}" \
+          SHA256=$(sha256sum "$APK" | cut -d' ' -f1) SIZE=$(stat -c %s "$APK") \
+          node -e '
+            const e = process.env;
+            const v = { versionCode: Number(e.GITHUB_RUN_NUMBER), version: e.VERSION, url: e.APK_URL,
+                        sha256: e.SHA256, size: Number(e.SIZE), notes: (e.NOTES || "").split("\n")[0] };
+            require("fs").writeFileSync("version.json", JSON.stringify(v, null, 2) + "\n");
+          '
+          cat version.json
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: app-latest
@@ -148,4 +167,6 @@ jobs:
           body: "늘 최신 먹보기 안드로이드 앱이에요. 이번 버전: ${{ env.TAG }}"
           make_latest: false
           overwrite_files: true
-          files: meokbogi.apk
+          files: |
+            meokbogi.apk
+            version.json

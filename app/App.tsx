@@ -4,6 +4,7 @@
  *  - 먹보기 웹 안에서만 다니고, 다른 사이트·지도·전화는 바깥 앱으로 (src/links.ts routeRequest).
  *    통합 로그인(API /auth/oidc/start → IdP)은 먹보기로 돌아올 때까지 앱 안에서 (로그인 쿠키가 앱에 남게).
  *  - 앱 주소 meokbogi://open(그냥 열기)·meokbogi://<경로> → 그 화면 (투게더 홈 '연결 앱'이 이것으로 연다).
+ *  - 새 버전: src/updater.tsx 가 GitHub 릴리스의 version.json 을 보고 받아서 설치 화면을 띄운다.
  *  - 안드로이드 뒤로: 웹 안에서 뒤로 → 탭 첫 화면(홈·뽑기·음식점·내정보, 하단 메뉴가 보이는 곳)이면 '한 번 더 누르면 앱이 닫혀요' → 2초 안에 한 번 더면 닫기 (투게더와 같음).
  */
 import * as Linking from 'expo-linking';
@@ -18,6 +19,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
 import { deepLinkPath, isAuthStart, isTabRoot, normalizeAddress, routeRequest, sameOrigin, START_PATH } from './src/links';
+import { UpdateBanner } from './src/updater';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const hideSplash = () => { void SplashScreen.hideAsync().catch(() => undefined); };
@@ -66,6 +68,7 @@ function Root() {
       {base === undefined ? null
         : base === null || editing ? <AddressScreen c={c} initial={base ?? ''} onSave={save} onCancel={base ? () => setEditing(false) : undefined} />
           : <Web key={base} base={base} c={c} onChangeAddress={() => setEditing(true)} />}
+      <UpdateBanner c={c} top={inset.top} />
     </View>
   );
 }

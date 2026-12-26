@@ -284,14 +284,16 @@ npm run dev
 | 앱 주소 | `meokbogi://open`(그냥 열기), `meokbogi://restaurant/12`(그 화면) — 다른 앱(예: 투게더 '연결 앱')이 이것으로 연다 |
 | 뒤로 | 웹 안에서 뒤로 → 첫 화면이면 '한 번 더 누르면 앱이 닫혀요' |
 | 알림 | 웹 푸시는 앱(웹뷰) 안에서는 오지 않는다. 알림이 필요하면 브라우저 홈 화면 앱을 같이 쓴다 |
+| 업데이트 | 켤 때·다시 볼 때(6시간에 한 번) `app-latest` 릴리스의 `version.json` 을 본다. 새 버전이면 와이파이에서는 조용히 받아 두고(모바일 데이터면 '받기 · 30MB'), sha256 을 확인한 뒤 위에 '새 버전이 준비됐어요 · 설치' → 안드로이드 설치 화면. 처음 한 번은 '이 출처의 앱 설치 허용'을 켜야 하고, 설치 버튼 한 번은 안드로이드가 꼭 묻는다 (`app/src/updater.tsx`) |
 
 ```bash
 cd app && npm install
-npm run typecheck && npm test          # 타입 검사 · 주소 규칙
+npm run typecheck && npm test          # 타입 검사 · 주소·업데이트 규칙
 npx expo run:android                   # 연결한 폰·에뮬레이터에 개발 빌드
 ```
 
 APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` 이 바뀌어 올라오면 만들어 Release `app-v{날짜}-{번호}` 에 올린다.
+같은 때 `app-latest` 릴리스의 `meokbogi.apk`(웹 '앱 다운로드' 링크)와 `version.json`(앱 자동 업데이트)도 새것으로 바꾼다. 번호(versionCode)는 이 workflow 의 실행 번호라 늘 커진다.
 저장소 설정 › Secrets and variables › Actions 의 Variables 에 `EXPO_PUBLIC_WEB_URL`, Secrets 에 서명 키(`ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`ANDROID_KEY_PASSWORD`, 없으면 디버그 키로 서명).
 서버 릴리스(deploy.yaml)는 `app/`만 바뀐 푸시를 건너뛰고, 태그 번호를 셀 때 `app-` 태그를 세지 않는다.
 
