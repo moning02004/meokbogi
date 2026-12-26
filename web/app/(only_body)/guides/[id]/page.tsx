@@ -1,8 +1,8 @@
 "use client"
 
+import {BACK_BUTTON, BackIcon} from "@/components/ui/page_header";
 import {useEffect, useState} from "react"
 import {useParams, useRouter} from "next/navigation"
-import {FaArrowLeft} from "react-icons/fa";
 import {LuChevronDown, LuChevronUp, LuX} from "react-icons/lu";
 import toast from "react-hot-toast";
 import {GUIDE_PAGE, RESTAURANT_API} from "@/constants/routeUrl";
@@ -297,12 +297,11 @@ export default function Page() {
 
     return (
         <div className="min-h-[100%] flex flex-col">
-            <div className="flex items-center gap-1 h-14 px-2">
-                <button onClick={() => router.back()} aria-label="뒤로"
-                        className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill transition-colors">
-                    <FaArrowLeft size={16}/>
+            <div className="shrink-0 flex items-center gap-1 h-[60px] px-3">
+                <button onClick={() => router.back()} aria-label="뒤로" className={BACK_BUTTON}>
+                    <BackIcon/>
                 </button>
-                <div className="flex-1 text-[17px] font-bold text-ink">골목 꾸미기</div>
+                <h1 className="flex-1 min-w-0 truncate text-[17px] font-bold tracking-tight text-ink">골목 꾸미기</h1>
                 <ActionDrawer
                     triggerLabel="골목 메뉴 열기"
                     items={[{

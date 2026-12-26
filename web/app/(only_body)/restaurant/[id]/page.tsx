@@ -1,5 +1,6 @@
 "use client"
 
+import {BACK_BUTTON, BackIcon} from "@/components/ui/page_header";
 import {categoryLabel} from "@/lib/restaurant";
 
 import {Suspense, useCallback, useEffect, useState} from "react"
@@ -11,7 +12,7 @@ import {ApiError, apiRequest, errorMessage, toastError} from "@/lib/api";
 import {today} from "@/lib/date";
 import NotFound from "next/dist/client/components/builtin/not-found";
 import {MenuSummaryType, RestaurantReviewType, RestaurantType} from "@/types/restaurant";
-import {FaArrowLeft, FaChevronRight} from "react-icons/fa";
+import {FaChevronRight} from "react-icons/fa";
 import {FiArrowUpLeft} from "react-icons/fi";
 import {LuEllipsisVertical, LuPencilLine, LuPlus} from "react-icons/lu";
 import toast from "react-hot-toast";
@@ -292,11 +293,9 @@ export default function Page() {
         <Suspense fallback={<LoadingPage/>}>
             <div className="min-h-[100%] flex flex-col">
 
-                <div className="shrink-0 flex items-center h-14 px-2">
-                    <button aria-label="뒤로"
-                            className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill-hover transition-colors"
-                            onClick={() => router.back()}>
-                        <FaArrowLeft size={17}/>
+                <div className="shrink-0 flex items-center h-[60px] px-3">
+                    <button aria-label="뒤로" className={BACK_BUTTON} onClick={() => router.back()}>
+                        <BackIcon/>
                     </button>
                     <div
                         className="flex items-center gap-1 h-11 px-2 text-[13.5px] text-ink3 font-semibold cursor-pointer sm:hover:text-ink transition-colors"

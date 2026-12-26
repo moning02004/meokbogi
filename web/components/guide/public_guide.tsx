@@ -1,8 +1,8 @@
 "use client"
 
+import {BACK_BUTTON, BackIcon} from "@/components/ui/page_header";
 import {useEffect, useState} from "react"
 import {useRouter} from "next/navigation"
-import {FaArrowLeft} from "react-icons/fa"
 import {API_HOST} from "@/constants/api";
 import {GUIDE_PAGE} from "@/constants/routeUrl";
 import {attemptAutoLogin} from "@/lib/auth";
@@ -34,10 +34,9 @@ function BackToApp() {
     const goBack = () => window.history.length > 1 ? router.back() : router.replace(GUIDE_PAGE.list)
 
     return (
-        <div className="w-full max-w-[560px] mx-auto flex items-center gap-1 h-14 px-2">
-            <button onClick={goBack} aria-label="뒤로"
-                    className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill transition-colors">
-                <FaArrowLeft size={16}/>
+        <div className="w-full max-w-[560px] mx-auto flex items-center gap-1 h-[60px] px-3">
+            <button onClick={goBack} aria-label="뒤로" className={BACK_BUTTON}>
+                <BackIcon/>
             </button>
             <div className="text-[13px] font-semibold text-ink3">받는 사람에게는 이렇게 보여요</div>
         </div>

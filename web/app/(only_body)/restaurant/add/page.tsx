@@ -1,12 +1,12 @@
 "use client"
 
+import {PageHeader} from "@/components/ui/page_header";
 import {Suspense, useEffect, useState} from "react"
 import {useAppRouter} from "@/components/navigation_progress";
 import {useAuthStore} from "@/store/auth"
 import {LoadingPage} from "@/components/loading";
 import {CategoryChips} from "@/components/restaurant/category_chips";
 import {BranchItem, BranchManager} from "@/components/restaurant/branch_manager";
-import {FaArrowLeft} from "react-icons/fa";
 import {BRANCH_API, RESTAURANT_API, RESTAURANT_PAGE} from "@/constants/routeUrl";
 import {useZoneStore} from "@/store/zone";
 import {useCategoryStore} from "@/store/category";
@@ -143,12 +143,7 @@ export default function Page() {
         <Suspense fallback={<LoadingPage/>}>
             <div className="min-h-[100%] bg-surface pb-6">
 
-                <div className="flex items-center gap-1 h-14 px-2">
-                    <button onClick={() => router.back()} aria-label="뒤로" className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill transition-colors">
-                        <FaArrowLeft size={16}/>
-                    </button>
-                    <div className="text-[17px] font-bold text-ink">음식점 추가</div>
-                </div>
+                <PageHeader title="음식점 추가" onBack={() => router.back()}/>
 
                 <div className="px-5 pt-3 flex flex-col gap-5">
 

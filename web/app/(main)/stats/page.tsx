@@ -1,8 +1,8 @@
 "use client"
 
+import {BACK_BUTTON, BackIcon} from "@/components/ui/page_header";
 import {useEffect, useState} from "react"
 import {useAppRouter} from "@/components/navigation_progress";
-import {FaArrowLeft} from "react-icons/fa"
 
 import {MonthCalendar} from "@/components/chart/month_calendar"
 import {MonthlyBars} from "@/components/chart/monthly_bars"
@@ -105,8 +105,8 @@ export default function Page() {
         <div className="px-4 pb-4 flex flex-col gap-3">
             <div className="flex items-center gap-1 h-11 -ml-2">
                 <button aria-label="홈으로" onClick={() => router.push("/home")}
-                        className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill-hover transition-colors">
-                    <FaArrowLeft size={16}/>
+                        className={BACK_BUTTON}>
+                    <BackIcon/>
                 </button>
                 <h1 className="text-[17px] font-bold text-ink">통계</h1>
                 <span className="ml-auto text-[13px] font-semibold text-ink3">최근 12개월</span>

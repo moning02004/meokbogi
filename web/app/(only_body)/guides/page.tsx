@@ -1,8 +1,8 @@
 "use client"
 
+import {PageHeader} from "@/components/ui/page_header";
 import {useEffect, useState} from "react"
 import {useAppRouter} from "@/components/navigation_progress";
-import {FaArrowLeft} from "react-icons/fa";
 import {LuChevronRight} from "react-icons/lu";
 import toast from "react-hot-toast";
 import {GUIDE_PAGE} from "@/constants/routeUrl";
@@ -45,13 +45,7 @@ export default function Page() {
 
     return (
         <div className="min-h-[100%] pb-6">
-            <div className="flex items-center gap-1 h-14 px-2">
-                <button onClick={() => router.back()} aria-label="뒤로"
-                        className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill transition-colors">
-                    <FaArrowLeft size={16}/>
-                </button>
-                <div className="text-[17px] font-bold text-ink">먹골목</div>
-            </div>
+            <PageHeader title="먹골목" onBack={() => router.back()}/>
 
             <p className="px-5 text-[13.5px] text-ink2 leading-relaxed">
                 먹어본 집 가운데 몇 곳을 골라 한마디를 붙이고 링크로 건네요. 목록 하나가 골목 하나예요.

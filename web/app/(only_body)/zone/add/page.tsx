@@ -1,10 +1,10 @@
 "use client"
 
+import {PageHeader} from "@/components/ui/page_header";
 import {Suspense, useEffect, useState} from "react"
 import {useRouter} from "next/navigation"
 import {useAuthStore} from "@/store/auth"
 import {LoadingPage} from "@/components/loading";
-import {FaArrowLeft} from "react-icons/fa";
 import {apiRequest, toastError} from "@/lib/api";
 import {ZONE_API} from "@/constants/routeUrl";
 import {useZoneStore} from "@/store/zone";
@@ -48,14 +48,7 @@ export default function Page() {
     return (
         <Suspense fallback={<LoadingPage/>}>
             <div className="min-h-[100%] bg-surface flex flex-col">
-                <div className="flex items-center gap-1 h-14 px-2">
-                    {zones.length != 0 &&
-                        <button onClick={() => router.back()} aria-label="뒤로" className="w-11 h-11 flex items-center justify-center rounded-full text-ink cursor-pointer sm:hover:bg-fill transition-colors">
-                            <FaArrowLeft size={16}/>
-                        </button>
-                    }
-                    <div className="text-[17px] font-bold text-ink">새 장소 추가</div>
-                </div>
+                <PageHeader title="새 장소 추가" onBack={zones.length != 0 ? () => router.back() : undefined}/>
 
                 <div className="px-5 pt-10 flex flex-col items-center">
                     <div className="w-16 h-16 rounded-full bg-fill text-ink flex items-center justify-center mb-5">
