@@ -202,7 +202,8 @@ kubectl -n meokbogi exec -it deploy/meokbogi-api -- python manage.py createsuper
 | `local` | `10-postgres.yaml`로 클러스터 안에 PostgreSQL을 띄우고 `DB_NAME`/`DB_USER`/`DB_PASSWORD`로 만들고 접속 |
 | `postgres://user:password@host:5432/db` | 그 DB에 붙음. PostgreSQL은 띄우지 않음. 비밀번호의 `@ : /`는 `%40 %3A %2F`, `?sslmode=require` 같은 옵션도 그대로 전달 |
 
-- **웹 이미지의 API 주소** — 웹 번들에 빌드 시점으로 들어간다. 릴리즈 워크플로의 저장소 secret `NEXT_PUBLIC_API_HOST`를 `https://api.<내 도메인>`으로 맞춰 빌드한 이미지를 쓴다.
+- **웹 이미지의 API 주소** — 웹 번들에 빌드 시점으로 들어간다. 릴리스 워크플로의 저장소 secret `NEXT_PUBLIC_API_HOST`를 `https://api.<내 도메인>`으로 맞춰 빌드한 이미지를 쓴다.
+- **릴리스** — `main`에 푸시하면 `.github/workflows/deploy.yaml`이 API·웹 이미지를 GHCR에 올리고, 다 올라간 뒤에 태그와 Release `v{한국 날짜}-{번호}`(예: `v2026.12.26-7`)를 만든다. 번호는 날짜와 상관없이 하나씩 올라간다. Release가 있으면 그 태그로 바로 배포할 수 있다: `MEOKBOGI_TAG=v2026.12.26-7 ./deploy.sh`. `app/`(안드로이드 앱)나 문서(`*.md`)만 바뀐 푸시는 건너뛴다.
 - **사진 볼륨** — API는 사진을 ReadWriteOnce PVC에 두므로 한 대(`replicas: 1`, `Recreate`)로 돈다. 늘리려면 PVC를 ReadWriteMany로 바꾼다.
 - **yaml은 템플릿** — 이미지 태그(`${API_TAG}` `${WEB_TAG}`)를 `deploy.sh`가 채우므로 `kubectl apply -f k8s/`로 바로 올리지 않는다. `deploy.sh`는 이 둘만 바꾼다 (yaml 안의 셸 스크립트 `$i` 등은 그대로).
 - **env 파일** — 값을 그대로 쓴 형식과, 특수문자 값을 따옴표로 감싼 docker compose 형식(Wharfline의 .env)을 모두 읽는다.
@@ -292,7 +293,7 @@ npx expo run:android                   # 연결한 폰·에뮬레이터에 개�
 
 APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` 이 바뀌어 올라오면 만들어 Release `app-v{날짜}-{번호}` 에 올린다.
 저장소 설정 › Secrets and variables › Actions 의 Variables 에 `EXPO_PUBLIC_WEB_URL`, Secrets 에 서명 키(`ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`ANDROID_KEY_PASSWORD`, 없으면 디버그 키로 서명).
-서버 배포(deploy.yaml)는 `app-` 태그 릴리스를 건너뛴다.
+서버 릴리스(deploy.yaml)는 `app/`만 바뀐 푸시를 건너뛰고, 태그 번호를 셀 때 `app-` 태그를 세지 않는다.
 
 ### 통합 로그인 (OIDC)
 
@@ -324,7 +325,7 @@ Authentik·Keycloak 같은 OIDC IdP 로 로그인한다 (Authorization Code + PK
 | 대시보드 집계 | 홈에 필요한 값을 파이썬 루프 없이 한 번에 집계해 N+1 제거. 방문 횟수는 `(음식점, 방문일)` 유니크 개수로 계산 → 한 방문에 메뉴별 리뷰가 여러 건이어도 정확. 목록·상세가 같은 집계를 공유해 화면 간 수치 불일치 차단       |
 | 권한 | 모든 조회를 사용자 기준으로 필터링, 카테고리 이동은 대상이 내 장소 소속인지 검증. 전역 기본 권한은 인증 필수 + Throttling·페이지네이션                                                                                   |
 | 점수 체계 | 입력은 3단계(만족/보통/실망)로 부담 최소화, 표시는 평균을 `실망·아쉬움·무난·좋음·최고` 5단 라벨로 환산. 가게 평균과 메뉴 평균에 동일 규칙 적용                                                                           |
-| 구조·운영 | 라우트 그룹으로 레이아웃 분리, 엔드포인트 중앙 관리, 설정 파일 3단(공통/로컬/운영) 분리, standalone 멀티스테이지 빌드, Release 발행 시 GHCR 자동 푸시                                                                    |
+| 구조·운영 | 라우트 그룹으로 레이아웃 분리, 엔드포인트 중앙 관리, 설정 파일 3단(공통/로컬/운영) 분리, standalone 멀티스테이지 빌드, main 푸시 → 이미지 GHCR 푸시 → 태그·Release                                                                    |
 
 ---
 
@@ -530,7 +531,7 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 │   ├── store/                          # 클라이언트 상태 (세션 단위 유지)
 │   └── e2e/                            # Playwright E2E (실제 API + 웹 빌드, 모바일 크기)
 ├── .env.example                        # 직접 설치할 때 쓰는 설정 예시
-└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (Release → GHCR), android.yaml (APK)
+└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (main 푸시 → GHCR·태그·Release), android.yaml (APK)
 ```
 
 ---
