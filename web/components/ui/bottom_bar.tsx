@@ -5,6 +5,11 @@ import { usePathname } from "next/navigation";
 import {useAppRouter} from "@/components/navigation_progress";
 import { menuItems } from "@/constants/menus";
 
+// 투게더 앱 탭바와 같은 모양: 화면 아래 떠 있는 둥근 바(양옆 20·아래 16), 높이 54, 아이콘만(이름은 읽어 주기용),
+// 고른 탭은 칸을 꽉 채운 연한 포인트색. 가운데 '음식점등록'은 포인트색 동그라미.
+// 바가 내용 위에 떠 있으므로 스크롤 영역 아래에 BOTTOMBAR_SPACE 만큼 여백을 둔다.
+export const BOTTOMBAR_SPACE = "pb-[86px]";
+
 export function Bottombar() {
     const router = useAppRouter();
     const pathname = usePathname();
@@ -15,42 +20,35 @@ export function Bottombar() {
     }, [router]);
 
     return (
-        <div className="shrink-0 grid grid-cols-5 items-center px-2 h-[68px] bg-surface border-t border-line">
+        <nav
+            aria-label="메뉴"
+            className="absolute left-5 right-5 bottom-[max(calc(env(safe-area-inset-bottom)+8px),16px)] z-20
+                       grid grid-cols-5 h-[54px] p-[5px] rounded-full
+                       bg-surface border border-line shadow-[0_6px_24px_rgba(0,0,0,0.10)]"
+        >
             {menuItems.map((item) => {
                 const isActive = pathname === item.path;
-
-                // 가운데 + 버튼
-                if (item.floating) {
-                    return (
-                        <button
-                            key={item.name}
-                            onClick={() => router.push(item.path)}
-                            aria-label={item.name}
-                            className="justify-self-center flex items-center justify-center
-                                       w-12 h-12 rounded-[18px]
-                                       bg-accent text-on-accent
-                                       transition-transform duration-150
-                                       active:scale-90 sm:hover:bg-accent-hover cursor-pointer"
-                        >
-                            <item.icon size={20} />
-                        </button>
-                    );
-                }
-
                 return (
                     <button
                         key={item.name}
                         onClick={() => router.push(item.path)}
+                        aria-label={item.name}
                         aria-current={isActive ? "page" : undefined}
-                        className={`flex flex-col items-center justify-center gap-1 h-14
-                                    transition-colors duration-150 cursor-pointer
-                                    ${isActive ? "text-ink" : "text-ink3 sm:hover:text-ink"}`}
+                        className={`group mx-0.5 flex items-center justify-center rounded-full cursor-pointer
+                                    transition-colors duration-150 active:scale-95
+                                    ${isActive ? "bg-accent-soft text-accent-text" : "text-ink3 sm:hover:bg-fill sm:hover:text-ink"}`}
                     >
-                        <item.icon size={22} />
-                        <span className={`text-[11px] ${isActive ? "font-bold" : "font-semibold"}`}>{item.name}</span>
+                        {item.floating ? (
+                            <span className="flex items-center justify-center w-9 h-9 rounded-full bg-accent text-on-accent
+                                             transition-colors sm:group-hover:bg-accent-hover">
+                                <item.icon size={16}/>
+                            </span>
+                        ) : (
+                            <item.icon size={22}/>
+                        )}
                     </button>
                 );
             })}
-        </div>
+        </nav>
     );
 }

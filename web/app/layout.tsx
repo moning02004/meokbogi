@@ -52,7 +52,7 @@ export default function RootLayout({
         <ServiceWorkerRegistrar/>
 
         <Toaster position="bottom-center" containerStyle={{
-            bottom: 80
+            bottom: 90  // 떠 있는 메뉴바(54 + 아래 16) 위
         }} toastOptions={{
             style: {
                 background: "var(--strong)",
