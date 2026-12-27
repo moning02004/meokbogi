@@ -5,7 +5,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView, ListCreateAPIView, RetrieveUpdateDestroyAPIView
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -25,7 +25,8 @@ from apps.restaurant.serializers import (
     RestaurantWithZoneSerializer,
     ReviewPhotoSerializer,
 )
-from apps.zone.models import Category, Zone
+from apps.zone.access import zone_ids, zones_for
+from apps.zone.models import Category
 
 # 목록 정렬 (?sort=). 방문·리뷰가 없는 음식점은 어느 정렬에서든 뒤로 보낸다.
 RESTAURANT_SORTS = {
@@ -56,7 +57,8 @@ def ordered_tags():
 
 
 def my_restaurants(request, zone_id=None):
-    queryset = Restaurant.objects.filter(zone__user_id=request.user.id)
+    """내가 쓸 수 있는 음식점: 내 장소와 구성원으로 들어간 장소의 것 (apps/zone/access.py)."""
+    queryset = Restaurant.objects.filter(zone_id__in=zone_ids(request.user.id))
     return queryset.filter(zone_id=zone_id) if zone_id is not None else queryset
 
 
@@ -85,7 +87,7 @@ class AllRestaurantsListAPIView(ListCreateAPIView):
         return sort_restaurants(annotate_restaurants(queryset), self.request.query_params.get("sort"))
 
     def get_zone(self):
-        return get_object_or_404(Zone, pk=self.kwargs["zone_pk"], user_id=self.request.user.id)
+        return get_object_or_404(zones_for(self.request.user.id), pk=self.kwargs["zone_pk"])
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -103,7 +105,7 @@ GOOD_REVIEW_AVG = 0.2
 
 
 class MyRestaurantsListAPIView(ListAPIView):
-    """모든 장소의 내 음식점 (?search= ?sort= ?rating=good). 먹골목의 골목은 장소를 가리지 않고 집을 싣기 때문에 쓴다.
+    """내가 쓰는 모든 장소(같이 쓰는 장소 포함)의 음식점 (?search= ?sort= ?rating=good). 먹골목의 골목은 장소를 가리지 않고 집을 싣기 때문에 쓴다.
 
     rating=good 이면 평균 만족도가 "좋음" 이상인 곳만 (리뷰가 없는 곳은 빠진다).
     """
@@ -148,7 +150,8 @@ class RestaurantInfoViewSet(viewsets.ModelViewSet):
     def get_detail(self):
         queryset = my_restaurants(self.request).prefetch_related(
             Prefetch("review_set",
-                     queryset=RestaurantReview.objects.select_related("menu", "branch").order_by("-ordered_at", "-id")),
+                     queryset=RestaurantReview.objects.select_related("menu", "branch", "user")
+                     .order_by("-ordered_at", "-id")),
             "branches",
         )
         queryset = annotate_restaurants(queryset)
@@ -162,8 +165,8 @@ class RestaurantInfoViewSet(viewsets.ModelViewSet):
 
 
 def my_reviews(request, restaurant_id):
-    return RestaurantReview.objects.select_related("menu", "branch").prefetch_related("photos").filter(
-        restaurant__zone__user_id=request.user.id, restaurant_id=restaurant_id)
+    return RestaurantReview.objects.select_related("menu", "branch", "user").prefetch_related("photos").filter(
+        restaurant__zone_id__in=zone_ids(request.user.id), restaurant_id=restaurant_id)
 
 
 class ReviewPhotoUploadAPIView(APIView):
@@ -217,9 +220,8 @@ class RestaurantReviewViewSet(viewsets.ModelViewSet):
         return queryset.order_by("-ordered_at", "-id")
 
     def perform_create(self, serializer):
-        # get_queryset은 조회에만 적용되므로 생성 시에는 음식점 소유 여부를 따로 확인해야 한다
-        restaurant = get_object_or_404(Restaurant, pk=self.kwargs["restaurant_pk"],
-                                       zone__user_id=self.request.user.id)
+        # get_queryset은 조회에만 적용되므로 생성 시에는 쓸 수 있는 음식점인지 따로 확인해야 한다
+        restaurant = get_object_or_404(my_restaurants(self.request), pk=self.kwargs["restaurant_pk"])
         serializer.save(user=self.request.user, restaurant=restaurant)
 
 
@@ -228,11 +230,15 @@ class RestaurantReviewDeleteAPIView(RetrieveUpdateDestroyAPIView):
     serializer_class = RestaurantReviewSerializer
 
     def get_object(self):
-        return get_object_or_404(my_reviews(self.request, self.kwargs["restaurant_pk"]), pk=self.kwargs["review_pk"])
+        review = get_object_or_404(my_reviews(self.request, self.kwargs["restaurant_pk"]), pk=self.kwargs["review_pk"])
+        # 같이 쓰는 장소에서 남의 리뷰는 볼 수만 있다
+        if self.request.method != "GET" and review.user_id != self.request.user.id:
+            raise PermissionDenied("내가 남긴 리뷰만 고치거나 지울 수 있어요.")
+        return review
 
 
 def my_restaurant_or_404(request, restaurant_id):
-    return get_object_or_404(Restaurant, pk=restaurant_id, zone__user_id=request.user.id)
+    return get_object_or_404(my_restaurants(request), pk=restaurant_id)
 
 
 def ensure_unique_branch(restaurant, name, exclude_pk=None):
@@ -263,7 +269,7 @@ class BranchDetailAPIView(RetrieveUpdateDestroyAPIView):
     lookup_url_kwarg = "branch_pk"
 
     def get_queryset(self):
-        return Branch.objects.filter(restaurant__zone__user_id=self.request.user.id,
+        return Branch.objects.filter(restaurant__zone_id__in=zone_ids(self.request.user.id),
                                      restaurant_id=self.kwargs["restaurant_pk"])
 
     def perform_update(self, serializer):

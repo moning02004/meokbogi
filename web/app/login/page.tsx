@@ -4,6 +4,7 @@ import {useRouter} from "next/navigation";
 import {Suspense, useEffect, useState} from "react";
 import {LoadingPage} from "@/components/loading";
 import {LoginForm} from "@/components/auth/login_form";
+import {AppDownloadButton} from "@/components/app_download_link";
 import {attemptAutoLogin} from "@/lib/auth";
 import {startSsoAutomatically} from "@/lib/sso_auto";
 
@@ -29,6 +30,7 @@ export default function Page() {
         <Suspense fallback={<LoadingPage/>}>
             <div className="min-h-dvh bg-surface pt-6">
                 <LoginForm/>
+                <AppDownloadButton/>
             </div>
         </Suspense>
     )

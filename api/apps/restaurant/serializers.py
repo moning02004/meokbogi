@@ -60,11 +60,22 @@ class RestaurantReviewSerializer(serializers.ModelSerializer):
     # 빠진 사진은 지워진다. 고칠 때 안 주면 사진은 그대로다.
     photo_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False,
                                       max_length=MAX_PHOTOS_PER_REVIEW)
+    # 같이 쓰는 장소에서 누가 남긴 리뷰인지. 남의 리뷰는 고치거나 지울 수 없다 (is_mine=false)
+    author = serializers.SerializerMethodField()
+    is_mine = serializers.SerializerMethodField()
 
     class Meta:
         model = RestaurantReview
-        fields = ["id", "ordered_at", "menu", "branch", "branch_name", "content", "point", "photos", "photo_ids"]
+        fields = ["id", "ordered_at", "menu", "branch", "branch_name", "content", "point", "photos", "photo_ids",
+                  "author", "is_mine"]
         read_only_fields = ["id"]
+
+    def get_author(self, obj):
+        return obj.user.first_name or obj.user.username
+
+    def get_is_mine(self, obj):
+        request = self.context.get("request")
+        return request is not None and obj.user_id == request.user.id
 
     def validate_photo_ids(self, ids):
         ids = ordered_unique(ids)
@@ -122,14 +133,17 @@ class RestaurantReviewSerializer(serializers.ModelSerializer):
 
 
 class CategoryIdsMixin(serializers.Serializer):
-    """음식점에 붙일 카테고리 id 목록. 내 카테고리만, 하나 이상."""
+    """음식점에 붙일 카테고리 id 목록. 그 장소 주인의 카테고리만, 하나 이상.
+
+    같이 쓰는 장소에서는 구성원도 주인의 카테고리를 쓴다. 장소는 등록할 때 context["zone"], 고칠 때 음식점의 장소.
+    """
     category_ids = serializers.PrimaryKeyRelatedField(source="categories", many=True, write_only=True,
                                                       queryset=Category.objects.all(), allow_empty=False)
 
     def validate_category_ids(self, categories):
-        request = self.context.get("request")
-        if request is None or any(category.user_id != request.user.id for category in categories):
-            raise serializers.ValidationError("내 카테고리만 붙일 수 있어요.")
+        zone = self.context.get("zone") or getattr(self.instance, "zone", None)
+        if zone is None or any(category.user_id != zone.user_id for category in categories):
+            raise serializers.ValidationError("이 장소의 카테고리만 붙일 수 있어요.")
         return categories
 
 

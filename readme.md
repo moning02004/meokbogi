@@ -40,6 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/moning02004/meokbogi/main/install.s
 | 기능 | 설명 |
 | --- | --- |
 | 장소 관리 | 집·회사·본가처럼 장소별로 음식점을 나눔. 처음 장소를 만들 때 기본 카테고리 14개(한식/일식/중식/동남아/인도/양식/치킨/피자/햄버거/족발·보쌈/회/찜·탕/분식/돈까스) 생성 |
+| 장소 같이 쓰기 | 장소마다 **아이디로 구성원을 추가**해 음식점·지점·리뷰·사진을 같이 씀 (내정보 › 장소 관리). 리뷰에는 쓴 사람이 붙고 남의 리뷰는 못 고침. 장소 이름 바꾸기·지우기와 구성원 관리는 만든 사람만, 구성원은 언제든 나갈 수 있음(남긴 리뷰는 남음). 카테고리는 만든 사람 것을 같이 씀 |
 | 카테고리 | 사용자에게 한 벌. 어느 장소에서든 같은 카테고리를 쓰고, 음식점 하나에 여러 개 붙일 수 있음 (분식 + 돈까스) |
 | 홈 대시보드 | 등록 음식점 수, 총 리뷰 수, **이번 달 방문 횟수**, 최근 먹은 곳 / 믿고 먹는 곳 / 오랜만에 가볼 곳 |
 | 통계 | 홈 카드에 최근 6개월 주문 막대, 눌러서 들어가는 통계 화면에 **월별 주문(최근 12개월)**, 고른 달의 **달력(기록한 날)과 날짜별 목록**, **많이 먹은 카테고리 순위** |
@@ -203,7 +204,7 @@ kubectl -n meokbogi exec -it deploy/meokbogi-api -- python manage.py createsuper
 | `postgres://user:password@host:5432/db` | 그 DB에 붙음. PostgreSQL은 띄우지 않음. 비밀번호의 `@ : /`는 `%40 %3A %2F`, `?sslmode=require` 같은 옵션도 그대로 전달 |
 
 - **웹 이미지의 API 주소** — 웹 번들에 빌드 시점으로 들어간다. 릴리스 워크플로의 저장소 secret `NEXT_PUBLIC_API_HOST`를 `https://api.<내 도메인>`으로 맞춰 빌드한 이미지를 쓴다.
-- **릴리스** — `main`에 푸시하면 `.github/workflows/deploy.yaml`이 API·웹 이미지를 GHCR에 올리고, 다 올라간 뒤에 태그와 Release `v{한국 날짜}-{번호}`(예: `v2026.12.26-7`)를 만든다. 번호는 날짜와 상관없이 하나씩 올라간다. Release가 있으면 그 태그로 바로 배포할 수 있다: `MEOKBOGI_TAG=v2026.12.26-7 ./deploy.sh`. `app/`(안드로이드 앱)나 문서(`*.md`)만 바뀐 푸시는 건너뛴다.
+- **릴리스** — `main`에 푸시하면 `.github/workflows/deploy.yaml`이 API·웹 이미지(GHCR)와 안드로이드 APK를 함께 만들고, 다 되면 태그와 Release `v{한국 날짜}-{번호}`(예: `v2026.12.26-7`)를 만든다 (APK 첨부). 번호는 날짜와 상관없이 하나씩 올라간다. 하나라도 실패하면 태그를 만들지 않으므로, Release가 있으면 그 태그로 바로 배포할 수 있다: `MEOKBOGI_TAG=v2026.12.26-7 ./deploy.sh`. 문서(`*.md`)만 바뀐 푸시는 건너뛴다.
 - **사진 볼륨** — API는 사진을 ReadWriteOnce PVC에 두므로 한 대(`replicas: 1`, `Recreate`)로 돈다. 늘리려면 PVC를 ReadWriteMany로 바꾼다.
 - **yaml은 템플릿** — 이미지 태그(`${API_TAG}` `${WEB_TAG}`)를 `deploy.sh`가 채우므로 `kubectl apply -f k8s/`로 바로 올리지 않는다. `deploy.sh`는 이 둘만 바꾼다 (yaml 안의 셸 스크립트 `$i` 등은 그대로).
 - **env 파일** — 값을 그대로 쓴 형식과, 특수문자 값을 따옴표로 감싼 docker compose 형식(Wharfline의 .env)을 모두 읽는다.
@@ -293,10 +294,9 @@ npm run typecheck && npm test          # 타입 검사 · 주소·업데이트 �
 npx expo run:android                   # 연결한 폰·에뮬레이터에 개발 빌드
 ```
 
-APK 는 GitHub Actions(`.github/workflows/android.yaml`)가 `main` 에 `app/` 이 바뀌어 올라오면 만들어 Release `app-v{날짜}-{번호}` 에 올린다.
-같은 때 `app-latest` 릴리스의 `meokbogi.apk`(웹 '앱 다운로드' 링크)와 `version.json`(앱 자동 업데이트)도 새것으로 바꾼다. 번호(versionCode)는 이 workflow 의 실행 번호라 늘 커진다.
+APK 는 서버 이미지와 같은 릴리스 workflow(`.github/workflows/deploy.yaml`)가 `main` 푸시마다 만들어 Release `v{날짜}-{번호}` 에 `meokbogi-v….apk` 로 붙인다 (versionCode = 태그 번호라 늘 커진다).
+같은 때 `app-latest` 릴리스의 `meokbogi.apk`(웹 '앱 다운로드' 링크 — 로그인 화면·내정보·처음 뜨는 안내)와 `version.json`(앱 자동 업데이트)도 새것으로 바꾼다.
 저장소 설정 › Secrets and variables › Actions 의 Variables 에 `EXPO_PUBLIC_WEB_URL`, Secrets 에 서명 키(`ANDROID_KEYSTORE_BASE64`·`ANDROID_KEYSTORE_PASSWORD`·`ANDROID_KEY_ALIAS`·`ANDROID_KEY_PASSWORD`, 없으면 디버그 키로 서명).
-서버 릴리스(deploy.yaml)는 `app/`만 바뀐 푸시를 건너뛰고, 태그 번호를 셀 때 `app-` 태그를 세지 않는다.
 
 ### 통합 로그인 (OIDC)
 
@@ -402,8 +402,11 @@ Authentik·Keycloak 같은 OIDC IdP 로 로그인한다 (Authorization Code + PK
 | Endpoint | 파라미터 | 위치 | 타입 | 필수 | 설명 |
 | --- | --- | --- | --- | --- | --- |
 | `POST /zones` | `name` | body | string(100) | ✅ | 장소 이름 (예: `우리집`) |
-| `PATCH /zones/{zone_pk}` | `name` | body | string(100) | ✅ | 장소 이름 바꾸기 |
-| `POST /categories` | `keyword` | body | string(100) | ✅ | 카테고리 이름. 공백·대소문자만 다른 이름은 `400` |
+| `PATCH /zones/{zone_pk}` | `name` | body | string(100) | ✅ | 장소 이름 바꾸기 (만든 사람만, 아니면 `403`) |
+| `GET /zones/{zone_pk}/members` | — | — | — | — | 같이 쓰는 사람 `[{id, username, name, is_owner, is_me}]` (만든 사람이 맨 앞) |
+| `POST /zones/{zone_pk}/members` | `username` | body | string | ✅ | 아이디로 구성원 추가 (만든 사람만). 없는 아이디·이미 구성원은 `400` |
+| `DELETE /zones/{zone_pk}/members/{user_pk}` | — | — | — | — | 구성원 빼기. 만든 사람은 누구든, 구성원은 자기만(= 나가기) |
+| `POST /categories` | `keyword`, `zone` | body | string(100), int | ✅, — | 카테고리 이름. 공백·대소문자만 다른 이름은 `400`. `zone` 을 주면 그 장소 만든 사람의 카테고리로 (같이 쓰는 장소에서 음식점을 등록하다 만들 때) |
 | `PATCH /categories/{category_pk}` | `keyword` | body | string(100) | ✅ | 이름 바꾸기 |
 | `DELETE /categories/{category_pk}` | — | — | — | — | 음식점은 남고 태그만 빠짐. 그 카테고리 하나만 붙은 음식점이 있으면 `400` |
 
@@ -412,7 +415,8 @@ Authentik·Keycloak 같은 OIDC IdP 로 로그인한다 (Authorization Code + PK
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `id`, `name` | int, string | 장소 |
-| `category` | array | 내 카테고리 목록 (`id`, `keyword`) |
+| `is_owner`, `owner`, `member_count` | bool, string, int | 내가 만든 장소인지, 만든 사람 이름, 구성원 수(만든 사람 빼고). `GET /zones` 에도 있음 |
+| `category` | array | 장소 만든 사람의 카테고리 목록 (`id`, `keyword`) |
 | `restaurant_count` | int | 등록 음식점 수 |
 | `review_count` | int | 리뷰 총 건수 |
 | `monthly_visited_count` | int | 이번 달 방문 횟수 (같은 날 여러 리뷰는 1회, 한국 시간 기준) |
@@ -536,7 +540,7 @@ install.sh가 `.env`에 자동으로 채움. 직접 배포할 때는 저장소 �
 │   ├── store/                          # 클라이언트 상태 (세션 단위 유지)
 │   └── e2e/                            # Playwright E2E (실제 API + 웹 빌드, 모바일 크기)
 ├── .env.example                        # 직접 설치할 때 쓰는 설정 예시
-└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (main 푸시 → GHCR·태그·Release), android.yaml (APK)
+└── .github/workflows/                  # ci.yaml (lint·테스트·E2E), deploy.yaml (main 푸시 → 이미지·APK → 태그·Release)
 ```
 
 ---

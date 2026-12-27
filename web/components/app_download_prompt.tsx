@@ -8,7 +8,7 @@ import {useState, useSyncExternalStore} from "react"
 import {usePathname} from "next/navigation"
 import {Drawer} from "vaul"
 
-// 빌드 때 바꿀 수 있다. 기본은 GitHub 의 '최신 앱' 릴리스(.github/workflows/android.yaml 이 늘 새 APK 로 바꿔 둔다)
+// 빌드 때 바꿀 수 있다. 기본은 GitHub 의 '최신 앱' 릴리스(.github/workflows/deploy.yaml 이 릴리스마다 새 APK 로 바꿔 둔다)
 export const APP_DOWNLOAD_URL = process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL
     || "https://github.com/moning02004/meokbogi/releases/download/app-latest/meokbogi.apk"
 const DISMISS_KEY = "appPromptDismissedAt"

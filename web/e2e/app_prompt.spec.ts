@@ -7,7 +7,7 @@ test.describe("앱 다운로드 안내", () => {
     test("안드로이드: 처음에 뜨고, '웹으로 계속 보기'로 닫으면 다시 안 뜬다", async ({page}) => {
         await page.goto("/login")
         await expect(page.getByRole("heading", {name: "먹보기 앱으로 더 편하게"})).toBeVisible()
-        await expect(page.getByRole("link", {name: "앱 다운로드"})).toHaveAttribute("href", /meokbogi\.apk$|^https?:/)
+        await expect(page.getByRole("link", {name: "앱 다운로드", exact: true})).toHaveAttribute("href", /meokbogi\.apk$|^https?:/)
         await page.getByRole("button", {name: "웹으로 계속 보기"}).click()
         await expect(page.getByRole("heading", {name: "먹보기 앱으로 더 편하게"})).toHaveCount(0)
         await expect(page.getByLabel("아이디")).toBeVisible()  // 그대로 쓸 수 있다

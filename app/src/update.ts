@@ -1,7 +1,7 @@
 // 앱 업데이트 규칙 (화면·네이티브와 떨어진 순수 함수 — npm test 로 확인).
 //
-// android.yaml 이 APK 를 만들 때마다 'app-latest' 릴리스에 version.json 을 같이 올린다:
-//   { "versionCode": 42, "version": "2026.12.27-42", "url": "https://…/meokbogi-app-v2026.12.27-42.apk",
+// deploy.yaml 이 릴리스(APK)마다 'app-latest' 릴리스에 version.json 을 같이 올린다:
+//   { "versionCode": 42, "version": "2026.12.27-42", "url": "https://…/meokbogi-v2026.12.27-42.apk",
 //     "sha256": "…", "size": 31457280, "notes": "커밋 메시지" }
 // 앱은 이것을 읽어 자기 versionCode 보다 크면 받아서 설치 화면을 띄운다.
 

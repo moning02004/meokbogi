@@ -3,7 +3,19 @@ export interface ZoneType {
     name: string;
     category: CategoryType[]
     latest_ordered_at: string | null
-    // latest_ordered_at: string | null
+    // 같이 쓰는 장소: 내가 만든 장소인지, 만든 사람 이름, 구성원 수(만든 사람 빼고)
+    is_owner?: boolean
+    owner?: string
+    member_count?: number
+}
+
+// 장소를 같이 쓰는 사람 (만든 사람이 맨 앞)
+export interface ZoneMemberType {
+    id: number;
+    username: string;
+    name: string;
+    is_owner: boolean;
+    is_me: boolean;
 }
 
 export interface CategoryType {

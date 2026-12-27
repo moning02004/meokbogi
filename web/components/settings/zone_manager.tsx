@@ -6,6 +6,7 @@ import toast from "react-hot-toast"
 import {LuChevronRight, LuPlus} from "react-icons/lu"
 
 import {Modal} from "@/components/ui/modal"
+import {ZoneMembers} from "@/components/settings/zone_members"
 import {ZONE_API, ZONE_PAGE} from "@/constants/routeUrl"
 import {apiRequest, toastError} from "@/lib/api"
 import {syncZones} from "@/lib/zone"
@@ -65,6 +66,22 @@ export function ZoneManager() {
         })
     }
 
+    // 같이 쓰던 장소에서 나가기 (내 리뷰는 그 장소에 남는다)
+    const leaveZone = (zone: ZoneType, myId: number) => {
+        const leave = ZONE_API.removeMember
+        return apiRequest[leave.method](leave.endpoint({zone: zone.id, user: myId}))
+            .then(() => {
+                toast.success(`'${zone.name}'에서 나왔어요.`)
+                setIsOpen(false)
+                setIsDirty(false)
+                return loadZones()
+            })
+            .then((rows) => {
+                if (rows.length === 0) router.replace(ZONE_PAGE.add)
+            })
+            .catch((error) => toastError(error, "나가지 못했어요. 잠시 후 다시 시도해주세요."))
+    }
+
     const deleteZone = (zone: ZoneType) => {
         const remove = ZONE_API.delete
         return apiRequest[remove.method](remove.endpoint({zone: zone.id}))
@@ -104,6 +121,9 @@ export function ZoneManager() {
                                 <span className="flex-1 min-w-0">
                                     <span
                                         className="block text-[14px] font-bold text-ink truncate">{zone.name}</span>
+                                    {sharingLabel(zone) ? (
+                                        <span className="block text-[12px] text-ink3 truncate">{sharingLabel(zone)}</span>
+                                    ) : null}
                                 </span>
                                 <LuChevronRight size={16} className="shrink-0 text-ink3"/>
                             </button>
@@ -136,6 +156,8 @@ export function ZoneManager() {
                         zone={selected}
                         onRename={renameZone}
                         onDelete={deleteZone}
+                        onLeave={leaveZone}
+                        onMembersChanged={() => setIsDirty(true)}
                     />
                 )}
             </Modal>
@@ -143,13 +165,82 @@ export function ZoneManager() {
     )
 }
 
+// 목록 아래 작은 글씨: 남이 만든 장소면 누구 것인지, 내 장소를 같이 쓰면 몇 명과
+export function sharingLabel(zone: ZoneType): string {
+    if (zone.is_owner === false) return `${zone.owner ?? ""}님이 만든 장소 · 같이 써요`
+    if (zone.member_count) return `${zone.member_count}명과 같이 써요`
+    return ""
+}
+
 interface ZoneDetailProps {
     zone: ZoneType
     onRename: (zone: ZoneType, name: string) => Promise<void>
     onDelete: (zone: ZoneType) => Promise<void>
+    onLeave: (zone: ZoneType, myId: number) => Promise<void>
+    onMembersChanged: () => void
 }
 
-function ZoneDetail({zone, onRename, onDelete}: ZoneDetailProps) {
+function ZoneDetail({zone, onRename, onDelete, onLeave, onMembersChanged}: ZoneDetailProps) {
+    // 예전 응답(필드 없음)은 내 장소로 본다
+    const isOwner = zone.is_owner !== false
+    if (!isOwner) return <SharedZoneDetail zone={zone} onLeave={onLeave}/>
+    return <OwnZoneDetail zone={zone} onRename={onRename} onDelete={onDelete} onMembersChanged={onMembersChanged}/>
+}
+
+// 남이 만든 장소: 같이 쓰는 사람 보기와 나가기만
+function SharedZoneDetail({zone, onLeave}: { zone: ZoneType, onLeave: ZoneDetailProps["onLeave"] }) {
+    const [isConfirming, setIsConfirming] = useState(false)
+    const [isLeaving, setIsLeaving] = useState(false)
+    const [myId, setMyId] = useState<number | null>(null)
+    useEffect(() => {
+        const list = ZONE_API.members
+        apiRequest[list.method]<{ id: number, is_me: boolean }[]>(list.endpoint({zone: zone.id}))
+            .then((rows) => setMyId(rows.find((row) => row.is_me)?.id ?? null))
+            .catch(() => null)
+    }, [zone.id])
+
+    return (
+        <div className="flex flex-col gap-5">
+            <p className="text-[13px] text-ink3 leading-relaxed px-1">
+                {zone.owner}님이 만든 장소예요. 음식점·리뷰·사진을 같이 쓰고, 카테고리는 {zone.owner}님 것을 써요.
+            </p>
+            <ZoneMembers zone={zone} isOwner={false} onChanged={() => undefined}/>
+            <section className="border-t border-line pt-4">
+                {isConfirming ? (
+                    <div className="rounded-xl border border-accent/40 bg-accent-soft px-3.5 py-3">
+                        <p className="text-[13px] font-extrabold text-danger-text mb-1">&lsquo;{zone.name}&rsquo;에서 나갈까요?</p>
+                        <p className="text-[12px] text-ink3 leading-relaxed mb-3">
+                            내가 남긴 리뷰는 이 장소에 남아요. 다시 들어오려면 {zone.owner}님이 추가해 줘야 해요.
+                        </p>
+                        <div className="flex gap-2">
+                            <button onClick={() => setIsConfirming(false)} disabled={isLeaving}
+                                    className="flex-1 text-[13px] font-bold text-ink2 bg-surface border border-line rounded-lg py-2.5 cursor-pointer disabled:opacity-40 sm:hover:bg-fill transition-colors">
+                                취소
+                            </button>
+                            <button
+                                onClick={() => {
+                                    if (myId === null) return
+                                    setIsLeaving(true)
+                                    onLeave(zone, myId).finally(() => setIsLeaving(false))
+                                }}
+                                disabled={isLeaving || myId === null}
+                                className="flex-1 text-[13px] font-bold text-white bg-danger rounded-lg py-2.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed sm:hover:bg-danger-hover transition-colors">
+                                {isLeaving ? "나가는 중…" : "나가기"}
+                            </button>
+                        </div>
+                    </div>
+                ) : (
+                    <button onClick={() => setIsConfirming(true)}
+                            className="w-full text-[13.5px] font-bold text-danger-text border border-accent/40 rounded-lg py-3 cursor-pointer sm:hover:bg-accent-soft transition-colors">
+                        이 장소에서 나가기
+                    </button>
+                )}
+            </section>
+        </div>
+    )
+}
+
+function OwnZoneDetail({zone, onRename, onDelete, onMembersChanged}: Omit<ZoneDetailProps, "onLeave">) {
     const [nameInput, setNameInput] = useState(zone.name)
     const [isRenaming, setIsRenaming] = useState(false)
     const trimmedName = nameInput.trim()
@@ -196,6 +287,10 @@ function ZoneDetail({zone, onRename, onDelete}: ZoneDetailProps) {
                         {isRenaming ? "저장 중…" : "저장"}
                     </button>
                 </div>
+            </section>
+
+            <section className="border-t border-line pt-4">
+                <ZoneMembers zone={zone} isOwner onChanged={onMembersChanged}/>
             </section>
 
             <section className="border-t border-line pt-4">

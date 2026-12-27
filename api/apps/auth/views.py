@@ -1,6 +1,5 @@
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db.models import Count
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.generics import RetrieveUpdateAPIView
 from rest_framework.permissions import AllowAny
@@ -19,6 +18,8 @@ from apps.auth.serializers import (
     RefreshTokenSerializer,
     UserInfoSerializer,
 )
+from apps.restaurant.models import Restaurant, RestaurantReview
+from apps.zone.access import zone_ids, zones_for
 
 
 @api_view(['GET'])
@@ -77,13 +78,12 @@ class UserInfoAPIView(RetrieveUpdateAPIView):
     serializer_class = UserInfoSerializer
 
     def get_object(self):
-        queryset = User.objects.all()
-        queryset = queryset.annotate(
-            zone_count=Count("zone", distinct=True),
-            restaurant_count=Count("zone__restaurant", distinct=True),
-            review_count=Count("zone__restaurant__review_set", distinct=True),
-        )
-        return queryset.get(id=self.request.user.id)
+        # 장소·음식점은 같이 쓰는 장소까지, 리뷰는 내가 쓴 것만
+        user = User.objects.get(id=self.request.user.id)
+        user.zone_count = zones_for(user.id).count()
+        user.restaurant_count = Restaurant.objects.filter(zone_id__in=zone_ids(user.id)).count()
+        user.review_count = RestaurantReview.objects.filter(user_id=user.id).count()
+        return user
 
 
 class ChangePasswordAPIView(APIView):

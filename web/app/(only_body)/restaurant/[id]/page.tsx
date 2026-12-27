@@ -486,6 +486,11 @@ export default function Page() {
                                                     <div className="text-[15px] font-bold text-ink truncate">
                                                         {review.menu?.trim() || "메뉴 미기재"}
                                                     </div>
+                                                    {review.is_mine === false && review.author ? (
+                                                        <span className="shrink-0 text-[11.5px] font-semibold text-ink3 bg-fill rounded-full px-2 py-0.5">
+                                                            {review.author}
+                                                        </span>
+                                                    ) : null}
                                                 </div>
                                                 {/* 사진만 남긴 리뷰는 "내용 없음"을 띄우지 않는다 */}
                                                 {(review.content || !review.photos?.length) && (
@@ -498,7 +503,8 @@ export default function Page() {
                                                 {review.ordered_at}
                                                 {review.branch_name && <div className="text-ink3">{review.branch_name}</div>}
                                             </div>
-                                            <ActionDrawer
+                                            {/* 같이 쓰는 장소에서 남의 리뷰는 고치거나 지울 수 없다 */}
+                                            {review.is_mine === false ? <span aria-hidden className="w-4 shrink-0"/> : <ActionDrawer
                                                 trigger={
                                                     <button
                                                         aria-label="리뷰 메뉴 열기"
@@ -519,7 +525,7 @@ export default function Page() {
                                                         confirmLabel: "삭제",
                                                     },
                                                 }]}
-                                            />
+                                            />}
                                         </div>
                                     )
                                 })

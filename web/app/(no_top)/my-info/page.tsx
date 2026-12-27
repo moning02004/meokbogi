@@ -14,6 +14,7 @@ import {ZoneManager} from "@/components/settings/zone_manager";
 import {ArchiveManager} from "@/components/settings/archive_manager";
 import {PushManager} from "@/components/settings/push_manager";
 import {AppUpdateRow} from "@/components/settings/app_update_row";
+import {AppDownloadRow} from "@/components/app_download_link";
 import {syncZones} from "@/lib/zone";
 
 interface UserType {
@@ -301,6 +302,7 @@ export default function Page() {
                         </div>
 
                         <AppUpdateRow/>
+                        <AppDownloadRow/>
 
                         <button
                             onClick={authLogout}

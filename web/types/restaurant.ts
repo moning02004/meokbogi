@@ -41,6 +41,9 @@ export interface RestaurantReviewType {
     point: number;
     menu?: string;
     photos?: ReviewPhotoType[];
+    // 같이 쓰는 장소에서 누가 남겼는지. 남의 리뷰(is_mine=false)는 고치거나 지울 수 없다
+    author?: string;
+    is_mine?: boolean;
 }
 
 export interface RestaurantType {

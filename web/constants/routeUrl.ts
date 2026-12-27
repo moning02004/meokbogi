@@ -18,6 +18,7 @@ interface EndpointArgs {
     review?: number;
     guide?: number;
     photo?: number;
+    user?: number;
 }
 
 interface DynamicApiEndpointConfig {
@@ -43,6 +44,19 @@ export const ZONE_API = {
     delete: {
         method: "delete",
         endpoint: (args: EndpointArgs) => `/zones/${args.zone}`
+    },
+    // 장소를 같이 쓰는 사람: 목록, 아이디로 추가(만든 사람만), 빼기(만든 사람 또는 나 자신 = 나가기)
+    members: {
+        method: "get",
+        endpoint: (args: EndpointArgs) => `/zones/${args.zone}/members`
+    },
+    addMember: {
+        method: "post",
+        endpoint: (args: EndpointArgs) => `/zones/${args.zone}/members`
+    },
+    removeMember: {
+        method: "delete",
+        endpoint: (args: EndpointArgs) => `/zones/${args.zone}/members/${args.user}`
     },
 } satisfies Record<string, StaticApiEndpointConfig | DynamicApiEndpointConfig>;
 

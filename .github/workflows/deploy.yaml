@@ -1,11 +1,17 @@
-# 서버 릴리스: main 에 푸시하면 이미지를 빌드해 GHCR 에 올리고, 다 올라간 뒤에 태그와 Release 를 만든다.
-# 그래서 Release(태그)가 있으면 그 태그의 이미지는 언제든 바로 배포할 수 있다.
+# 릴리스: main 에 푸시하면 서버 이미지와 안드로이드 APK 를 함께 만들고, 다 되면 태그와 Release 하나를 만든다.
+# 그래서 Release(태그)가 있으면 그 태그의 이미지·APK 는 언제든 바로 배포·설치할 수 있다.
 #
-#  - 태그: v{한국 날짜}-{번호}. 예) v2026.12.26-7
+#  - 태그: v{한국 날짜}-{번호}. 예) v2026.12.27-7
 #    번호는 날짜와 상관없이 기존 v…-N 태그 중 가장 큰 번호 + 1 이라 하나씩 올라간다 (빠지는 번호 없음).
 #  - 이미지: ghcr.io/<owner>/meokbogi-api:<태그>, meokbogi-web:<태그> (와 latest)
-#  - app/ (안드로이드 앱, android.yaml 의 app-v… 릴리스)와 문서만 바뀐 푸시는 건너뛴다. 손으로도 돌릴 수 있다.
-#  - 저장소 secret NEXT_PUBLIC_API_HOST: 웹 번들에 들어가는 API 주소
+#  - APK: Release 에 meokbogi-<태그>.apk. 앱 versionCode = 태그 번호 (늘 커져서 덮어 설치가 된다).
+#    'app-latest' 릴리스의 meokbogi.apk(웹 '앱 다운로드')와 version.json(앱 자동 업데이트, app/src/updater.tsx)도 바꾼다.
+#  - 문서(*.md)만 바뀐 푸시는 건너뛴다. 손으로도 돌릴 수 있다.
+#  - 저장소 설정 › Secrets and variables › Actions:
+#      Secrets:   NEXT_PUBLIC_API_HOST — 웹 번들에 들어가는 API 주소 (없으면 멈춤)
+#                 ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD — APK 서명
+#                 (없으면 디버그 키로 서명. 나중에 진짜 키로 바꾸면 앱을 지우고 다시 설치해야 한다)
+#      Variables: EXPO_PUBLIC_WEB_URL (예: https://meokbogi.example.com) — 앱이 여는 웹 주소. 비우면 앱이 처음 켤 때 묻는다
 #
 # Release 를 GITHUB_TOKEN 으로 만들면 다른 워크플로가 깨지 않으므로, 빌드와 Release 만들기를 이 워크플로 안에서 한다.
 name: Release
@@ -14,8 +20,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - "app/**"
-      - ".github/workflows/android.yaml"
       - "**/*.md"
   workflow_dispatch:
 
@@ -32,12 +36,16 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      number: ${{ steps.version.outputs.number }}
+      day: ${{ steps.version.outputs.day }}
+      date: ${{ steps.version.outputs.date }}
+      owner: ${{ steps.version.outputs.owner }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # 태그를 다 받아 다음 번호를 센다
 
@@ -52,10 +60,24 @@ jobs:
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo "::error::태그 $tag 가 이미 있어요"; exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
-          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "number=$next"
+            echo "day=$day"
+            echo "date=$(TZ=Asia/Seoul date +%Y-%m-%d)"
+            echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          } >> "$GITHUB_OUTPUT"
           echo "### $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  images:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      IMAGE: ghcr.io/${{ needs.version.outputs.owner }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: 웹 API 주소 확인
         env:
@@ -79,11 +101,11 @@ jobs:
           context: ./api
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-api:${{ steps.version.outputs.tag }}
-            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-api:latest
+            ${{ env.IMAGE }}/meokbogi-api:${{ env.TAG }}
+            ${{ env.IMAGE }}/meokbogi-api:latest
           build-args: |
-            APP_VERSION=${{ steps.version.outputs.tag }}
-            APP_LAST_UPDATED_AT=${{ steps.version.outputs.date }}
+            APP_VERSION=${{ env.TAG }}
+            APP_LAST_UPDATED_AT=${{ needs.version.outputs.date }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
 
@@ -93,25 +115,175 @@ jobs:
           context: ./web
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-web:${{ steps.version.outputs.tag }}
-            ${{ env.REGISTRY }}/${{ steps.version.outputs.owner }}/meokbogi-web:latest
+            ${{ env.IMAGE }}/meokbogi-web:${{ env.TAG }}
+            ${{ env.IMAGE }}/meokbogi-web:latest
           build-args: |
             NEXT_PUBLIC_API_HOST=${{ secrets.NEXT_PUBLIC_API_HOST }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
 
-      # 이미지가 다 올라간 뒤에 태그를 만든다. 중간에 실패하면 태그도 Release 도 생기지 않는다.
+  # Expo 계정·EAS 없이 러너에서 직접: expo prebuild → gradle
+  apk:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.day }}-${{ needs.version.outputs.number }}
+      VERSION_CODE: ${{ needs.version.outputs.number }}
+      EXPO_PUBLIC_WEB_URL: ${{ vars.EXPO_PUBLIC_WEB_URL }}
+      # 앱이 새 버전을 확인하는 곳 (아래 release 가 올린다)
+      EXPO_PUBLIC_UPDATE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/app-latest/version.json
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 웹 주소 확인
+        run: |
+          if [ -z "$EXPO_PUBLIC_WEB_URL" ]; then echo "::warning::Variables 에 EXPO_PUBLIC_WEB_URL 이 없어요 — 앱이 처음 켤 때 주소를 물어요"; fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-arm64
+          max-size: 2G
+
+      - name: 패키지 설치
+        run: npm ci
+
+      - name: 타입 검사·규칙 테스트
+        run: npm run typecheck && npm test
+
+      - name: 앱 버전 넣기
+        run: |
+          node -e '
+            const fs = require("fs");
+            const a = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            a.expo.version = process.env.VERSION;
+            a.expo.android.versionCode = Number(process.env.VERSION_CODE);  // 태그 번호 — 늘 커진다 (업데이트 설치가 된다)
+            fs.writeFileSync("app.json", JSON.stringify(a, null, 2));
+          '
+
+      - name: 네이티브 프로젝트 만들기 (expo prebuild)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Gradle 빠르게
+        run: |
+          {
+            echo ""
+            echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+            echo "org.gradle.parallel=true"
+            echo "org.gradle.caching=true"
+          } >> android/gradle.properties
+
+      - name: 서명 키 준비
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "SIGN=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::서명 키가 없어 디버그 키로 서명해요"
+          fi
+
+      - name: APK 빌드
+        working-directory: app/android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          ARGS=""
+          if [ "${SIGN:-}" = "1" ]; then
+            ARGS="-Pandroid.injected.signing.store.file=$RUNNER_TEMP/release.keystore \
+                  -Pandroid.injected.signing.store.password=$KS_PASS \
+                  -Pandroid.injected.signing.key.alias=$KEY_ALIAS \
+                  -Pandroid.injected.signing.key.password=$KEY_PASS"
+          fi
+          ./gradlew assembleRelease $ARGS -PreactNativeArchitectures=arm64-v8a --build-cache
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/meokbogi-${TAG}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meokbogi-apk
+          path: meokbogi-*.apk
+          retention-days: 30
+
+  # 이미지와 APK 가 다 된 뒤에 태그를 만든다. 어느 하나라도 실패하면 태그도 Release 도 생기지 않는다.
+  release:
+    needs: [version, images, apk]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      OWNER: ${{ needs.version.outputs.owner }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: meokbogi-apk
+
       - name: 태그·Release 만들기
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: 먹보기 ${{ steps.version.outputs.tag }}
+          tag_name: ${{ env.TAG }}
+          name: 먹보기 ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
+          files: meokbogi-${{ env.TAG }}.apk
           body: |
             ```
-            ghcr.io/${{ steps.version.outputs.owner }}/meokbogi-api:${{ steps.version.outputs.tag }}
-            ghcr.io/${{ steps.version.outputs.owner }}/meokbogi-web:${{ steps.version.outputs.tag }}
+            ghcr.io/${{ env.OWNER }}/meokbogi-api:${{ env.TAG }}
+            ghcr.io/${{ env.OWNER }}/meokbogi-web:${{ env.TAG }}
             ```
-            배포: `MEOKBOGI_TAG=${{ steps.version.outputs.tag }} ./k8s/deploy.sh`
+            배포: `MEOKBOGI_TAG=${{ env.TAG }} ./k8s/deploy.sh`
+            안드로이드 앱: 아래 `meokbogi-${{ env.TAG }}.apk` (설치된 앱은 스스로 새 버전을 받는다)
+
+      # 늘 같은 주소로 받는 '최신 앱' — 웹의 '앱 다운로드'와 앱 자동 업데이트가 여기를 본다:
+      #   …/releases/download/app-latest/meokbogi.apk, …/releases/download/app-latest/version.json
+      - name: 최신 앱 정보 만들기 (app-latest)
+        env:
+          NOTES: ${{ github.event.head_commit.message }}
+          VERSION: ${{ needs.version.outputs.day }}-${{ needs.version.outputs.number }}
+          VERSION_CODE: ${{ needs.version.outputs.number }}
+        run: |
+          APK="meokbogi-${TAG}.apk"
+          cp "$APK" meokbogi.apk
+          # url 은 이번 Release 의 APK (sha256 과 늘 맞는다)
+          APK_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK}" \
+          SHA256=$(sha256sum "$APK" | cut -d' ' -f1) SIZE=$(stat -c %s "$APK") \
+          node -e '
+            const e = process.env;
+            const v = { versionCode: Number(e.VERSION_CODE), version: e.VERSION, url: e.APK_URL,
+                        sha256: e.SHA256, size: Number(e.SIZE), notes: (e.NOTES || "").split("\n")[0] };
+            require("fs").writeFileSync("version.json", JSON.stringify(v, null, 2) + "\n");
+          '
+          cat version.json
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-latest
+          name: 먹보기 앱 (최신)
+          body: "늘 최신 먹보기 안드로이드 앱이에요. 이번 버전: ${{ env.TAG }}"
+          make_latest: false
+          overwrite_files: true
+          files: |
+            meokbogi.apk
+            version.json

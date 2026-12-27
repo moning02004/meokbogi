@@ -1,7 +1,54 @@
+from django.contrib.auth.models import User
 from rest_framework import serializers
 
 from apps.restaurant.serializers import RestaurantListSerializer
-from apps.zone.models import Category, Zone
+from apps.zone.models import Category, Zone, ZoneMember
+
+
+def display_name(user):
+    return user.first_name or user.username
+
+
+def member_rows(zone, viewer_id):
+    """장소를 쓰는 사람들: 주인이 맨 앞, 그다음 들어온 순서. is_me 는 보는 사람 자신."""
+    users = [(zone.user, True)] + [(member.user, False)
+                                   for member in zone.members.select_related("user").order_by("created_at", "id")]
+    return [{"id": user.id, "username": user.username, "name": display_name(user), "is_owner": is_owner,
+             "is_me": user.id == viewer_id} for user, is_owner in users]
+
+
+class ZoneMemberAddSerializer(serializers.Serializer):
+    """아이디로 구성원 추가. context["zone"] 이 필요하다."""
+    username = serializers.CharField(max_length=150, trim_whitespace=True)
+
+    def validate(self, attrs):
+        zone = self.context["zone"]
+        user = User.objects.filter(username__iexact=attrs["username"], is_active=True).first()
+        if user is None:
+            raise serializers.ValidationError({"username": f"'{attrs['username']}' 아이디를 찾지 못했어요."})
+        if user.id == zone.user_id:
+            raise serializers.ValidationError({"username": "장소를 만든 사람은 이미 함께 쓰고 있어요."})
+        if ZoneMember.objects.filter(zone=zone, user=user).exists():
+            raise serializers.ValidationError({"username": f"{display_name(user)}님은 이미 구성원이에요."})
+        return {"user": user}
+
+
+class SharingMixin(serializers.Serializer):
+    """같이 쓰는 장소 표시: 내가 주인인지, 주인 이름, 구성원 수(주인 빼고)."""
+    is_owner = serializers.SerializerMethodField()
+    owner = serializers.SerializerMethodField()
+    member_count = serializers.SerializerMethodField()
+
+    def get_is_owner(self, zone):
+        request = self.context.get("request")
+        return request is not None and zone.user_id == request.user.id
+
+    def get_owner(self, zone):
+        return display_name(zone.user)
+
+    def get_member_count(self, zone):
+        count = getattr(zone, "member_count", None)
+        return zone.members.count() if count is None else count
 
 
 class CategoryListSerializer(serializers.ModelSerializer):
@@ -61,12 +108,12 @@ class UserCategoriesMixin(serializers.Serializer):
         return cache[zone.user_id]
 
 
-class ZoneListSerializer(UserCategoriesMixin, serializers.ModelSerializer):
+class ZoneListSerializer(UserCategoriesMixin, SharingMixin, serializers.ModelSerializer):
     name = serializers.CharField(max_length=100, trim_whitespace=True)
 
     class Meta:
         model = Zone
-        fields = ["id", "name", "category"]
+        fields = ["id", "name", "category", "is_owner", "owner", "member_count"]
 
     def create(self, validated_data):
         user = self.context["request"].user
@@ -78,7 +125,7 @@ class ZoneListSerializer(UserCategoriesMixin, serializers.ModelSerializer):
         return instance
 
 
-class ZoneDashboardSerializer(UserCategoriesMixin, serializers.ModelSerializer):
+class ZoneDashboardSerializer(UserCategoriesMixin, SharingMixin, serializers.ModelSerializer):
     restaurant_count = serializers.IntegerField(read_only=True)
     review_count = serializers.IntegerField(read_only=True)
     monthly_visited_count = serializers.IntegerField(read_only=True)
@@ -90,7 +137,7 @@ class ZoneDashboardSerializer(UserCategoriesMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Zone
-        fields = ["id", "name", "category", "restaurant_count", "review_count", "monthly_visited_count",
+        fields = ["id", "name", "category", "is_owner", "owner", "member_count", "restaurant_count", "review_count", "monthly_visited_count",
                   "delicious_restaurants", "recent_restaurants", "forgotten_restaurants", "monthly_visits"]
 
     def create(self, validated_data):

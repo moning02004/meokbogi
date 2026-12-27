@@ -17,6 +17,7 @@ from apps.guide.pamphlet import PamphletUnavailable, render_pamphlet
 from apps.guide.serializers import EntriesWriteSerializer, GuideDetailSerializer, GuideSerializer, public_guide
 from apps.restaurant.menus import normalize_menu
 from apps.restaurant.models import Restaurant, RestaurantReview
+from apps.zone.access import zone_ids
 from apps.zone.models import Category
 
 
@@ -68,7 +69,7 @@ def replace_entries(guide, entries, user):
 
     address를 함께 보낸 집은 음식점의 주소도 고친다."""
     restaurants = {restaurant.id: restaurant for restaurant in Restaurant.objects.filter(
-        zone__user_id=user.id, id__in=[entry["restaurant"] for entry in entries]).prefetch_related("branches", "menus")}
+        zone_id__in=zone_ids(user.id), id__in=[entry["restaurant"] for entry in entries]).prefetch_related("branches", "menus")}
 
     created, entry_menus = [], []
     for position, data in enumerate(entries):
