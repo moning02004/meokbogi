@@ -56,7 +56,7 @@ export function AddToGuideSheet({open, onOpenChange, restaurant}: AddToGuideShee
                     <Drawer.Title className="shrink-0 px-5 pt-3 pb-1 text-[16px] font-extrabold text-ink">
                         어느 골목에 담을까요?
                     </Drawer.Title>
-                    <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+                    <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-[calc(var(--safe-bottom)+12px)]">
                         {guides === null ? (
                             <p className="text-ink3 text-center py-6 text-[13.5px]">불러오는 중…</p>
                         ) : guides.map((guide) => {

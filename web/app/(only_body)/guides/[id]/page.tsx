@@ -583,7 +583,7 @@ export default function Page() {
                 </div>
 
             {/* 저장 버튼은 스크롤해도 화면 아래에 붙어 있다 */}
-            <div className="sticky bottom-0 bg-bg px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+            <div className="sticky bottom-0 bg-bg px-4 pt-2.5 pb-[calc(var(--safe-bottom)+12px)]">
                 <button
                     onClick={saveAndNotify}
                     disabled={isSaving || !isDirty}

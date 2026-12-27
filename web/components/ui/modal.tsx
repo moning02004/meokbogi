@@ -35,14 +35,14 @@ export function Modal({trigger, title, children, open, onOpenChange, fullScreen 
                             </Drawer.Close>
                         </div>
                         <div
-                            className="flex-1 overflow-y-auto px-5 py-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+                            className="flex-1 overflow-y-auto px-5 py-4 pb-[calc(var(--safe-bottom)+24px)]">
                             {children}
                         </div>
                     </Drawer.Content>
                 ) : (
                     <Drawer.Content
                         className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-[560px] bg-surface rounded-t-[28px] outline-none">
-                        <div className="px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+                        <div className="px-5 pt-5 pb-[calc(var(--safe-bottom)+20px)]">
                             <div className="flex items-center justify-between mb-4">
                                 <Drawer.Title
                                     className="text-[20px] font-extrabold tracking-tight text-ink">{title}</Drawer.Title>

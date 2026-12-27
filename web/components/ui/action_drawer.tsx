@@ -70,7 +70,7 @@ export function ActionDrawer({
                         <div className="w-10 h-1 rounded-full bg-line-strong" aria-hidden/>
                     </div>
                     {pending?.confirm ? (
-                        <div className="flex flex-col gap-3 p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]">
+                        <div className="flex flex-col gap-3 p-5 pb-[calc(var(--safe-bottom)+20px)]">
                             <Drawer.Title className="text-[18px] font-extrabold tracking-tight text-ink">
                                 {pending.confirm.title}
                             </Drawer.Title>
@@ -96,7 +96,7 @@ export function ActionDrawer({
                             </div>
                         </div>
                     ) : (
-                        <div className="flex flex-col px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+                        <div className="flex flex-col px-3 pt-2 pb-[calc(var(--safe-bottom)+12px)]">
                             <Drawer.Title className="sr-only">메뉴</Drawer.Title>
                             {items.map((item, i) => (
                                 <button

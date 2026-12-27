@@ -184,7 +184,7 @@ export default function Page() {
                 <InstallAppSection/>
 
                 {/* ================= 마무리 ================= */}
-                <div className="px-6 pb-[calc(env(safe-area-inset-bottom)+48px)] text-center">
+                <div className="px-6 pb-[calc(var(--safe-bottom)+48px)] text-center">
                     <div className="text-[16px] font-extrabold text-ink tracking-tight mb-2">
                         오늘 먹은 것부터 남겨보세요
                     </div>

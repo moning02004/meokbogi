@@ -558,7 +558,7 @@ export default function Page() {
                 )}
 
                 {/* ---- 화면 아래 고정 기록 버튼 ---- */}
-                <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto w-full max-w-[560px] bg-surface/95 backdrop-blur border-t border-line px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+                <div className="fixed bottom-0 left-0 right-0 z-30 mx-auto w-full max-w-[560px] bg-surface/95 backdrop-blur border-t border-line px-5 pt-3 pb-[calc(var(--safe-bottom)+12px)]">
                     <button
                         onClick={() => startRecording()}
                         className="w-full flex items-center justify-center gap-2 h-14 rounded-[18px] bg-accent text-on-accent font-bold text-[16px] cursor-pointer sm:hover:bg-accent-hover transition-colors"

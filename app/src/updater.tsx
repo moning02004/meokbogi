@@ -6,6 +6,7 @@
  *     처음 한 번은 안드로이드가 '이 출처의 앱 설치 허용'을 묻는다 (설치 화면이 설정으로 데려간다).
  *     서명 키가 같아야 덮어 설치되므로, 다른 사람이 만든 APK 로 바뀌지는 않는다.
  *  - 안드로이드가 사람 확인 없이 앱을 바꾸게 두지 않아서 '설치' 한 번은 눌러야 한다.
+ *  - 웹 내정보의 '업데이트 확인'(App.tsx 의 웹 ↔ 앱 메시지)은 checkNow — 바로 확인하고, 있으면 카드를 띄워 받는다.
  */
 import * as Application from 'expo-application';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -20,6 +21,12 @@ const UPDATE_URL = (process.env.EXPO_PUBLIC_UPDATE_URL ?? '').trim();
 const ENABLED = Platform.OS === 'android' && !__DEV__ && /^https:\/\//i.test(UPDATE_URL);
 const FIRST_CHECK_DELAY_MS = 3000; // 첫 화면을 먼저 그리고 나서
 const FLAG_GRANT_READ_URI_PERMISSION = 0x1;
+
+/** 이 앱의 버전 (웹 내정보에 보여 준다). 개발 빌드면 versionCode 1 */
+export const APP_VERSION = { version: Application.nativeApplicationVersion ?? '', code: Number(Application.nativeBuildVersion) || 0, canUpdate: ENABLED };
+
+/** '업데이트 확인' 결과: 최신 · 새 버전 있음(카드가 뜸) · 확인 못 함 · 이 빌드는 업데이트를 안 함 */
+export type CheckResult = 'latest' | 'update' | 'error' | 'off';
 
 type Phase =
   | { kind: 'none' }
@@ -62,12 +69,14 @@ export function useAppUpdate() {
   const busy = useRef(false);
   const lastChecked = useRef(0);
   const phaseRef = useRef(phase);
+  const quiet = useRef(false); // 받는 중 카드를 숨길지 (사람이 '업데이트 확인'을 누르면 보이게 바뀐다)
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
-  const download = useCallback(async (info: UpdateInfo, quiet: boolean) => {
+  const download = useCallback(async (info: UpdateInfo, silently: boolean) => {
     if (busy.current) return;
     busy.current = true;
-    setPhase({ kind: 'downloading', info, progress: 0, quiet });
+    quiet.current = silently;
+    setPhase({ kind: 'downloading', info, progress: 0, quiet: silently });
     try {
       const dir = updatesDir();
       dir.create({ idempotent: true, intermediates: true });
@@ -81,7 +90,7 @@ export function useAppUpdate() {
         onProgress: ({ bytesWritten, totalBytes }) => {
           const total = totalBytes > 0 ? totalBytes : info.size;
           const p = total > 0 ? Math.min(1, bytesWritten / total) : 0;
-          if (p - shown >= 0.02 || p === 1) { shown = p; setPhase({ kind: 'downloading', info, progress: p, quiet }); }
+          if (p - shown >= 0.02 || p === 1) { shown = p; setPhase({ kind: 'downloading', info, progress: p, quiet: quiet.current }); }
         },
       });
       const file = await task.downloadAsync();
@@ -97,22 +106,33 @@ export function useAppUpdate() {
     }
   }, []);
 
-  const check = useCallback(async () => {
-    if (busy.current) return;
+  /** manual = 사람이 '업데이트 확인'을 눌렀음 → 조용히 받지 않고 카드를 보여 준다 ('나중에'로 숨긴 것도 다시) */
+  const check = useCallback(async (manual = false): Promise<CheckResult> => {
+    if (!ENABLED) return 'off';
+    const cur = phaseRef.current;
+    if (busy.current) { // 받는 중
+      if (manual && cur.kind === 'downloading') { quiet.current = false; setHiddenFor(0); setPhase({ ...cur, quiet: false }); }
+      return 'update';
+    }
     lastChecked.current = Date.now();
     try {
       const res = await fetch(`${UPDATE_URL}${UPDATE_URL.includes('?') ? '&' : '?'}t=${Date.now()}`, {
         cache: 'no-store',
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return;
+      if (!res.ok) return 'error';
       const info = parseUpdateInfo(await res.json());
-      if (!isNewer(info, Application.nativeBuildVersion)) { cleanUp(); return; }
-      const cur = phaseRef.current;
-      if ((cur.kind === 'ready' || cur.kind === 'downloading') && cur.info.versionCode === info.versionCode) return; // 이미 받았음
-      if (await onUnmeteredNetwork()) await download(info, true);
+      if (!info) return 'error';
+      if (!isNewer(info, Application.nativeBuildVersion)) { cleanUp(); return 'latest'; }
+      if (manual) setHiddenFor(0);
+      if (cur.kind === 'ready' && cur.info.versionCode === info.versionCode) return 'update'; // 이미 받았음
+      if (manual) setPhase({ kind: 'available', info });
+      else if (await onUnmeteredNetwork()) void download(info, true);
       else setPhase({ kind: 'available', info });
-    } catch { /* 오프라인 등 — 다음에 다시 */ }
+      return 'update';
+    } catch {
+      return 'error'; // 오프라인 등 — 다음에 다시
+    }
   }, [download]);
 
   useEffect(() => {
@@ -139,14 +159,18 @@ export function useAppUpdate() {
     }
   }, []);
 
-  return { phase, hiddenFor, hide: setHiddenFor, download, install };
+  const checkNow = useCallback(() => check(true), [check]);
+
+  return { phase, hiddenFor, hide: setHiddenFor, download, install, checkNow };
 }
+
+export type AppUpdate = ReturnType<typeof useAppUpdate>;
 
 type Colors = { surface: string; fill: string; line: string; ink: string; ink3: string; accent: string; onAccent: string; danger: string };
 
 /** 위에 뜨는 작은 카드. 조용히 받는 중이거나 '나중에'를 눌렀으면 안 보인다 */
-export function UpdateBanner({ c, top }: { c: Colors; top: number }) {
-  const { phase, hiddenFor, hide, download, install } = useAppUpdate();
+export function UpdateBanner({ c, top, update }: { c: Colors; top: number; update: AppUpdate }) {
+  const { phase, hiddenFor, hide, download, install } = update;
   if (phase.kind === 'none' || phase.info.versionCode === hiddenFor) return null;
   if (phase.kind === 'downloading' && phase.quiet) return null;
 

@@ -4,6 +4,10 @@
 :root {
   color-scheme: light dark;
 
+  /* 화면 아래 시스템 바(홈 막대·제스처 바) 높이. 브라우저는 env(), 먹보기 앱은 웹뷰를 화면 끝까지 그리고
+     그 높이를 --app-safe-bottom 으로 넣어 준다 (app/App.tsx). 아래에 붙는 것은 env() 대신 이것을 쓴다 */
+  --safe-bottom: max(env(safe-area-inset-bottom), var(--app-safe-bottom, 0px));
+
   /* 바탕 */
   --bg: #F3F4F7;            /* 화면 바탕 */
   --surface: #FFFFFF;       /* 카드·시트 */

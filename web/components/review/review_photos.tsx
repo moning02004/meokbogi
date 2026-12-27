@@ -97,7 +97,7 @@ export function PhotoViewer({photos, start, onClose}: {
                     </div>
                 ))}
             </div>
-            <div className="shrink-0 h-[calc(env(safe-area-inset-bottom)+12px)]"/>
+            <div className="shrink-0 h-[calc(var(--safe-bottom)+12px)]"/>
         </div>,
         document.body,
     )

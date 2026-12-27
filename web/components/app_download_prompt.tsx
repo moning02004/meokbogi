@@ -50,7 +50,7 @@ export function AppDownloadPrompt() {
                 <Drawer.Content
                     aria-describedby="app-prompt-desc"
                     className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-[560px] bg-surface rounded-t-[28px] outline-none">
-                    <div className="px-6 pt-7 pb-[calc(env(safe-area-inset-bottom)+20px)] flex flex-col items-center text-center">
+                    <div className="px-6 pt-7 pb-[calc(var(--safe-bottom)+20px)] flex flex-col items-center text-center">
                         <div className="w-16 h-16 rounded-[20px] bg-accent text-on-accent flex items-center justify-center mb-4">
                             <svg width="30" height="30" viewBox="0 0 120 120" aria-hidden>
                                 <g transform="translate(60,60)" fill="currentColor">

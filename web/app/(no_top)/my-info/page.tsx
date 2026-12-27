@@ -13,6 +13,7 @@ import {Modal} from "@/components/ui/modal";
 import {ZoneManager} from "@/components/settings/zone_manager";
 import {ArchiveManager} from "@/components/settings/archive_manager";
 import {PushManager} from "@/components/settings/push_manager";
+import {AppUpdateRow} from "@/components/settings/app_update_row";
 import {syncZones} from "@/lib/zone";
 
 interface UserType {
@@ -298,6 +299,8 @@ export default function Page() {
                             버전 정보
                             <span className="text-[12px] text-ink3 font-medium">{user.version}</span>
                         </div>
+
+                        <AppUpdateRow/>
 
                         <button
                             onClick={authLogout}

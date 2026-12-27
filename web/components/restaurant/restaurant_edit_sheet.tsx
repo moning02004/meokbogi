@@ -184,7 +184,7 @@ export function RestaurantEditSheet({open, onOpenChange, restaurant, onChanged}:
                     {/* 저장 버튼: 시트 맨 아래 = 키보드 바로 위 */}
                     <div
                         className="shrink-0 border-t border-line bg-surface px-5 pt-2.5 flex flex-col gap-1.5"
-                        style={{paddingBottom: keyboardInset ? 10 : "calc(env(safe-area-inset-bottom) + 12px)"}}
+                        style={{paddingBottom: keyboardInset ? 10 : "calc(var(--safe-bottom) + 12px)"}}
                     >
                         {error && <p role="alert" className="text-[12px] font-semibold text-danger-text">{error}</p>}
                         <button

@@ -138,7 +138,7 @@ export function RestaurantPicker({open, onOpenChange, pickedIds, onPick}: Restau
                     </div>
 
                     <div
-                        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+                        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-[calc(var(--safe-bottom)+12px)]">
                         {isLoading ? (
                             <p className="text-ink3 text-center py-8 text-[13.5px]">불러오는 중…</p>
                         ) : !restaurants.length ? (

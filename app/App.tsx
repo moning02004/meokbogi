@@ -5,6 +5,9 @@
  *    통합 로그인(API /auth/oidc/start → IdP)은 먹보기로 돌아올 때까지 앱 안에서 (로그인 쿠키가 앱에 남게).
  *  - 앱 주소 meokbogi://open(그냥 열기)·meokbogi://<경로> → 그 화면 (투게더 홈 '연결 앱'이 이것으로 연다).
  *  - 새 버전: src/updater.tsx 가 GitHub 릴리스의 version.json 을 보고 받아서 설치 화면을 띄운다.
+ *    웹 내정보의 '앱 버전 · 업데이트 확인'은 웹 ↔ 앱 메시지로 (window.MeokbogiApp, 'meokbogi-app' 이벤트 — web/lib/native_app.ts).
+ *  - 아래: 웹뷰를 화면 끝(시스템 바 뒤)까지 그리고, 시스템 바 높이를 CSS 변수 --app-safe-bottom 으로 넣어 준다.
+ *    웹은 브라우저의 env(safe-area-inset-bottom) 와 같은 규칙으로 하단 메뉴·시트를 놓는다 (웹과 같은 간격).
  *  - 안드로이드 뒤로: 웹 안에서 뒤로 → 탭 첫 화면(홈·뽑기·음식점·내정보, 하단 메뉴가 보이는 곳)이면 '한 번 더 누르면 앱이 닫혀요' → 2초 안에 한 번 더면 닫기 (투게더와 같음).
  */
 import * as Linking from 'expo-linking';
@@ -19,7 +22,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
 import { deepLinkPath, isAuthStart, isTabRoot, normalizeAddress, routeRequest, sameOrigin, START_PATH } from './src/links';
-import { UpdateBanner } from './src/updater';
+import { APP_VERSION, UpdateBanner, useAppUpdate, type AppUpdate } from './src/updater';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const hideSplash = () => { void SplashScreen.hideAsync().catch(() => undefined); };
@@ -47,6 +50,7 @@ function Root() {
   const inset = useSafeAreaInsets();
   const [base, setBase] = useState<string | null | undefined>(undefined); // undefined = 읽는 중, null = 주소 없음
   const [editing, setEditing] = useState(false);
+  const update = useAppUpdate();
 
   useEffect(() => {
     SecureStore.getItemAsync(STORE_KEY)
@@ -63,17 +67,35 @@ function Root() {
   useEffect(() => { if (base === null || editing) hideSplash(); }, [base, editing]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: inset.top, paddingBottom: inset.bottom }}>
+    // 웹을 보일 때는 아래를 비우지 않는다 (웹이 --app-safe-bottom 으로 직접 피한다)
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: inset.top, paddingBottom: base && !editing ? 0 : inset.bottom }}>
       <StatusBar style="auto" />
       {base === undefined ? null
         : base === null || editing ? <AddressScreen c={c} initial={base ?? ''} onSave={save} onCancel={base ? () => setEditing(false) : undefined} />
-          : <Web key={base} base={base} c={c} onChangeAddress={() => setEditing(true)} />}
-      <UpdateBanner c={c} top={inset.top} />
+          : <Web key={base} base={base} c={c} bottom={inset.bottom} update={update} onChangeAddress={() => setEditing(true)} />}
+      <UpdateBanner c={c} top={inset.top} update={update} />
     </View>
   );
 }
 
-function Web({ base, c, onChangeAddress }: { base: string; c: Colors; onChangeAddress: () => void }) {
+/** 웹에 넣는 것: 앱 버전(window.MeokbogiApp)과 시스템 바 높이(--app-safe-bottom). 페이지마다 처음에 */
+function pageSetup(bottom: number): string {
+  return `(function () {
+    window.MeokbogiApp = ${JSON.stringify(APP_VERSION)};
+    var set = function () {
+      var d = document.documentElement;
+      if (!d) return false;
+      d.style.setProperty('--app-safe-bottom', '${Math.round(bottom)}px');
+      return true;
+    };
+    if (!set()) document.addEventListener('DOMContentLoaded', set, { once: true });
+  })(); true;`;
+}
+
+/** 앱 → 웹: window 'meokbogi-app' 이벤트 */
+const toWeb = (detail: object) => `window.dispatchEvent(new CustomEvent('meokbogi-app', { detail: ${JSON.stringify(detail)} })); true;`;
+
+function Web({ base, c, bottom, update, onChangeAddress }: { base: string; c: Colors; bottom: number; update: AppUpdate; onChangeAddress: () => void }) {
   const web = useRef<WebView<object>>(null); // <object>: 라이브러리 타입이 기본값이면 props 가 never 가 된다
   const canBack = useRef(false);
   const lastBack = useRef(0);
@@ -116,6 +138,20 @@ function Web({ base, c, onChangeAddress }: { base: string; c: Colors; onChangeAd
     return () => sub.remove();
   }, [failed, base]);
 
+  // 화면을 돌리거나 내비게이션 방식을 바꿔 시스템 바 높이가 달라지면
+  useEffect(() => { if (loaded.current) web.current?.injectJavaScript(pageSetup(bottom)); }, [bottom]);
+
+  // 웹 → 앱 (먹보기 웹 페이지가 보낸 것만)
+  const { checkNow } = update;
+  const onMessage = useCallback((e: { nativeEvent: { data: string; url: string } }) => {
+    if (!sameOrigin(e.nativeEvent.url, base)) return;
+    let msg: { type?: unknown };
+    try { msg = JSON.parse(e.nativeEvent.data) as { type?: unknown }; } catch { return; }
+    if (msg?.type === 'update-check') {
+      void checkNow().then((result) => web.current?.injectJavaScript(toWeb({ type: 'update-check', result })));
+    }
+  }, [base, checkNow]);
+
   const retry = () => { setFailed(null); web.current?.reload(); };
 
   return (
@@ -125,6 +161,8 @@ function Web({ base, c, onChangeAddress }: { base: string; c: Colors; onChangeAd
         source={{ uri }}
         style={{ flex: 1, backgroundColor: c.bg }}
         originWhitelist={['*']}
+        injectedJavaScriptBeforeContentLoaded={pageSetup(bottom)}
+        onMessage={onMessage}
         onShouldStartLoadWithRequest={(req: WebViewNavigation & { isTopFrame?: boolean }) => {
           if (req.isTopFrame === false) return true; // 페이지 안 작은 창(iframe)은 그대로
           if (isAuthStart(req.url)) signingIn.current = true;
