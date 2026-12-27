@@ -162,6 +162,7 @@ function Web({ base, c, bottom, update, onChangeAddress }: { base: string; c: Co
         style={{ flex: 1, backgroundColor: c.bg }}
         originWhitelist={['*']}
         injectedJavaScriptBeforeContentLoaded={pageSetup(bottom)}
+        injectedJavaScript={pageSetup(bottom)} // 다 그린 뒤에 한 번 더 (처음에 못 넣었거나 화면이 지웠을 때)
         onMessage={onMessage}
         onShouldStartLoadWithRequest={(req: WebViewNavigation & { isTopFrame?: boolean }) => {
           if (req.isTopFrame === false) return true; // 페이지 안 작은 창(iframe)은 그대로

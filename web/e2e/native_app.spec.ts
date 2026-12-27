@@ -51,12 +51,12 @@ test.describe("먹보기 앱 안", () => {
         await expect(page.getByText("앱 버전")).toHaveCount(0)
     })
 
-    test("하단 메뉴는 앱이 알려 준 시스템 바 높이만큼만 띄운다 (웹과 같은 규칙)", async ({page, request}) => {
+    test("앱에서 하단 메뉴는 시스템 바 위로 10px (브라우저와 같게)", async ({page, request}) => {
         await asNativeApp(page, {safeBottom: 24})
         await openMyInfo(page, request)
         const viewport = page.viewportSize()!
         const bar = (await page.getByRole("navigation", {name: "메뉴"}).boundingBox())!
-        expect(Math.round(viewport.height - (bar.y + bar.height))).toBe(24)
+        expect(Math.round(viewport.height - (bar.y + bar.height))).toBe(34)
     })
 
     test("브라우저에서 하단 메뉴는 아래에서 10px", async ({page, request}) => {
