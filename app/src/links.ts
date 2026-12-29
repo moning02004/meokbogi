@@ -54,10 +54,17 @@ export function deepLinkPath(url: string, scheme = 'meokbogi'): string | null {
   const prefix = `${scheme}://`;
   if (!url || url.slice(0, prefix.length).toLowerCase() !== prefix) return null;
   let rest = url.slice(prefix.length);
-  if (rest === 'open' || rest.startsWith('open?') || rest.startsWith('open/') || rest === '') rest = rest.replace(/^open\/?/, '');
+  if (rest.startsWith('open?')) rest = ''; // meokbogi://open?from=together 도 그냥 열기 (붙은 표시는 fromTogether 로)
+  if (rest === 'open' || rest.startsWith('open/') || rest === '') rest = rest.replace(/^open\/?/, '');
   if (!rest.startsWith('/')) rest = `/${rest}`;
   if (rest.startsWith('//') || /[\s\\]/.test(rest)) return null; // //다른호스트 · 이상한 글자
   return rest === '/?' ? '/' : rest;
+}
+
+/** 투게더 홈 '연결 앱'이 연 것 (meokbogi://open?from=together) → 로그인 전이면 통합 로그인을 바로 (web/lib/sso_auto.ts) */
+export function fromTogether(url: string | null): boolean {
+  const q = url?.split('#')[0].split('?')[1] ?? '';
+  return q.split('&').includes('from=together');
 }
 
 /** 하단 메뉴가 보이는 탭 첫 화면 (web/constants/menus.ts) — 여기서 뒤로는 웹 뒤로가 아니라 '한 번 더 누르면 앱이 닫혀요' (투게더와 같음) */

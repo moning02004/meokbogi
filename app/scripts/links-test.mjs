@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/links.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { normalizeAddress, originOf, sameOrigin, routeRequest, deepLinkPath, isTabRoot, isAuthStart } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
+const { normalizeAddress, originOf, sameOrigin, routeRequest, deepLinkPath, isTabRoot, isAuthStart, fromTogether } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
 
 // 주소 넣기
 assert.equal(normalizeAddress('meokbogi.example.com'), 'https://meokbogi.example.com');
@@ -64,3 +64,12 @@ for (const u of ['https://a.example/restaurant/12', 'https://a.example/restauran
 assert.ok(isTabRoot('https://a.example/mb/home', 'https://a.example/mb'));
 
 console.log('links ok');
+
+// 투게더 연결 앱이 연 것
+assert.equal(deepLinkPath('meokbogi://open?from=together'), '/');
+assert.ok(fromTogether('meokbogi://open?from=together'));
+assert.ok(fromTogether('meokbogi://open?x=1&from=together'));
+assert.ok(!fromTogether('meokbogi://open'));
+assert.ok(!fromTogether('meokbogi://open?from=togetherx'));
+assert.ok(!fromTogether(null));
+console.log('투게더 표시 ok');

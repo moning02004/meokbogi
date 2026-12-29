@@ -4,6 +4,7 @@
  *  - 먹보기 웹 안에서만 다니고, 다른 사이트·지도·전화는 바깥 앱으로 (src/links.ts routeRequest).
  *    통합 로그인(API /auth/oidc/start → IdP)은 먹보기로 돌아올 때까지 앱 안에서 (로그인 쿠키가 앱에 남게).
  *  - 앱 주소 meokbogi://open(그냥 열기)·meokbogi://<경로> → 그 화면 (투게더 홈 '연결 앱'이 이것으로 연다).
+ *    투게더가 연 것(open?from=together)이고 로그인 전이면 통합 로그인을 바로 시작한다(처음 한 번만 IdP 비밀번호 — 쿠키는 앱마다 따로).
  *  - 새 버전: src/updater.tsx 가 GitHub 릴리스의 version.json 을 보고 받아서 설치 화면을 띄운다.
  *    웹 내정보의 '앱 버전 · 업데이트 확인'은 웹 ↔ 앱 메시지로 (window.MeokbogiApp, 'meokbogi-app' 이벤트 — web/lib/native_app.ts).
  *  - 아래: 웹뷰를 화면 끝(시스템 바 뒤)까지 그리고, 시스템 바 높이를 CSS 변수 --app-safe-bottom 으로 넣어 준다.
@@ -21,7 +22,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewNavigation } from 'react-native-webview';
 
-import { deepLinkPath, isAuthStart, isTabRoot, normalizeAddress, routeRequest, sameOrigin, START_PATH } from './src/links';
+import { deepLinkPath, fromTogether, isAuthStart, isTabRoot, normalizeAddress, routeRequest, sameOrigin, START_PATH } from './src/links';
 import { APP_VERSION, UpdateBanner, useAppUpdate, type AppUpdate } from './src/updater';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -92,6 +93,10 @@ function pageSetup(bottom: number): string {
   })(); true;`;
 }
 
+/** 투게더 '연결 앱'에서 열림 → 웹에 표시(5분)를 남기고, 로그인 화면이면 다시 불러 통합 로그인을 바로 시작하게 (web/lib/sso_auto.ts) */
+const FROM_TOGETHER_JS = "try{sessionStorage.setItem('fromTogether',String(Date.now()))}catch(e){}"
+  + "if(location.pathname==='/login'||location.pathname==='/')location.reload();true;";
+
 /** 앱 → 웹: window 'meokbogi-app' 이벤트 */
 const toWeb = (detail: object) => `window.dispatchEvent(new CustomEvent('meokbogi-app', { detail: ${JSON.stringify(detail)} })); true;`;
 
@@ -103,10 +108,15 @@ function Web({ base, c, bottom, update, onChangeAddress }: { base: string; c: Co
   const current = useRef(base);
   const signingIn = useRef(false); // 통합 로그인 중 (IdP 화면도 앱 안에서)
   const [uri, setUri] = useState(base + START_PATH);
+  const pendingTogether = useRef(false); // 투게더가 열었는데 웹이 아직 안 떴으면 뜬 뒤에
   const [failed, setFailed] = useState<string | null>(null);
 
   // 앱 주소로 켜졌거나(처음) 켜져 있는 동안 들어온 경우 → 그 화면으로
   const openPath = useCallback((url: string | null) => {
+    if (fromTogether(url)) {
+      if (loaded.current) web.current?.injectJavaScript(FROM_TOGETHER_JS);
+      else pendingTogether.current = true;
+    }
     const path = url ? deepLinkPath(url) : null;
     if (!path) return;
     const target = base + (path === '/' ? START_PATH : path);
@@ -174,7 +184,11 @@ function Web({ base, c, bottom, update, onChangeAddress }: { base: string; c: Co
           return false;
         }}
         onNavigationStateChange={(s: WebViewNavigation) => { canBack.current = s.canGoBack; current.current = s.url; }}
-        onLoadEnd={() => { loaded.current = true; hideSplash(); }}
+        onLoadEnd={() => {
+          loaded.current = true;
+          hideSplash();
+          if (pendingTogether.current) { pendingTogether.current = false; web.current?.injectJavaScript(FROM_TOGETHER_JS); }
+        }}
         onError={(e) => { hideSplash(); setFailed(e.nativeEvent.description || '연결하지 못했어요'); }}
         onHttpError={(e) => { if (e.nativeEvent.statusCode >= 500 && sameUrl(e.nativeEvent.url, uri)) setFailed(`서버 오류 (${e.nativeEvent.statusCode})`); }}
         onContentProcessDidTerminate={() => web.current?.reload()}
